@@ -1,0 +1,23 @@
+[package]
+name = "startit"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "startit_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+startit-core = { path = "../crates/startit-core" }
+startit-devops = { path = "../crates/startit-devops" }
+startit-launchpad = { path = "../crates/startit-launchpad" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["time", "macros"] }
+tokio-util = "0.7"
+uuid = { version = "1", features = ["v7"] }

@@ -1,0 +1,20 @@
+[package]
+name = "startit-launchpad"
+version.workspace = true
+edition.workspace = true
+
+# Phase 4, Launchpad core: ventures, Spark Session, War Room, Cofounder, Moodboard, landing pages.
+[dependencies]
+startit-core = { path = "../startit-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
+tokio-util = "0.7"
+regex = "1"
+futures-util = "0.3"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync"] }

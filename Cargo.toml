@@ -1,0 +1,7 @@
+[workspace]
+members = ["crates/startit-core", "crates/startit-cli", "crates/startit-devops", "crates/startit-launchpad", "src-tauri"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"

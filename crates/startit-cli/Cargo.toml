@@ -1,0 +1,7 @@
+[package]
+name = "startit-cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+startit-core = { path = "../startit-core" }
