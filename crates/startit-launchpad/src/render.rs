@@ -279,6 +279,37 @@ pub fn index_html(c: &Content, tokens: Option<&Tokens>, site: &Site) -> String {
     format!("<!doctype html>\n<html lang=\"en\">\n<head>\n{head}\n</head>\n<body>\n{body}\n</body>\n</html>\n")
 }
 
+const SHARE_SCRIPT: &str = r#"(function(){var f=document.getElementById('share-form'),s=document.getElementById('form-status');if(!f||!s)return;
+f.addEventListener('submit',function(e){e.preventDefault();var b=f.querySelector('button[type=submit]');b.disabled=true;s.textContent='Sending...';
+var d={};new FormData(f).forEach(function(v,k){d[k]=v;});
+fetch('/api/testimonial',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(d)})
+.then(function(r){return r.json().catch(function(){return {};}).then(function(j){return {ok:r.ok&&j.ok===true,j:j};});})
+.then(function(x){if(x.ok){f.reset();s.textContent='Thank you, we received it.';}else{s.textContent=(x.j&&x.j.error)||'Something went wrong. Please try again.';}b.disabled=false;})
+.catch(function(){s.textContent='Could not reach the server. Please try again.';b.disabled=false;});});})();"#;
+
+/// testimonial.html: the page behind the link the owner sends to ask for a testimonial.
+pub fn share_html(tokens: Option<&Tokens>, name: &str) -> String {
+    let css = stylesheet(&theme(tokens));
+    let name = esc(name);
+    format!(
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"robots\" content=\"noindex\">\n<title>Tell us about {name}</title>\n<style>\n{css}\n</style>\n</head>\n<body>\n<main class=\"wrap hero\"><h1>Tell us about {name}</h1><p class=\"lead\">A few honest words help a lot.</p>\n<form id=\"share-form\" method=\"post\" action=\"/api/testimonial\">\n<label for=\"t-quote\">What would you say?<textarea id=\"t-quote\" name=\"quote\" rows=\"5\" required maxlength=\"600\"></textarea></label>\n<label for=\"t-name\">Your name<input id=\"t-name\" name=\"name\" required maxlength=\"100\" autocomplete=\"name\"></label>\n<label for=\"t-role\">Your job or business (optional)<input id=\"t-role\" name=\"role\" maxlength=\"100\"></label>\n<div class=\"hp\" aria-hidden=\"true\"><label>Leave this field empty<input name=\"company_website\" type=\"text\" tabindex=\"-1\" autocomplete=\"off\"></label></div>\n<label><span><input type=\"checkbox\" name=\"consent\" value=\"yes\" required style=\"width:auto\"> You may publish my words and name on your website.</span></label>\n<button class=\"btn big\" type=\"submit\">Send</button>\n<p id=\"form-status\" role=\"status\" aria-live=\"polite\"></p>\n</form></main>\n<script>{SHARE_SCRIPT}</script>\n</body>\n</html>\n"
+    )
+}
+
+/// Put approved testimonials (name, role, quote) above the sign-up section. All text is escaped.
+pub fn with_quotes(html: String, quotes: &[(String, String, String)]) -> String {
+    if quotes.is_empty() {
+        return html;
+    }
+    let mut section = String::from("<section class=\"wrap\" aria-labelledby=\"said-h\"><h2 id=\"said-h\">What people say</h2><ul class=\"grid\">");
+    for (name, role, quote) in quotes {
+        let who = if role.is_empty() { esc(name) } else { format!("{}, {}", esc(name), esc(role)) };
+        section.push_str(&format!("<li><p>&ldquo;{}&rdquo;</p><h3>{who}</h3></li>", esc(quote)));
+    }
+    section.push_str("</ul></section>\n");
+    html.replacen("<section class=\"join\"", &format!("{section}<section class=\"join\""), 1)
+}
+
 pub fn sitemap_xml(base_url: &str) -> String {
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n  <url><loc>{}</loc></url>\n</urlset>\n",

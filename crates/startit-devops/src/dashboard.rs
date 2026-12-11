@@ -165,10 +165,8 @@ pub fn git_activity(root: &Path, now_secs: i64, tz: i64) -> Result<GitActivity> 
     for (_, name) in &in_year {
         *authors.entry(name.clone()).or_default() += 1;
     }
-    let last_commit = git::log(root, 1)?
-        .into_iter()
-        .next()
-        .map(|c| LastCommit { hash: c.hash, subject: c.subject, author: c.author, at: c.at });
+    let last_commit =
+        git::log(root, 1)?.into_iter().next().map(|c| LastCommit { hash: c.hash, subject: c.subject, author: c.author, at: c.at });
     Ok(GitActivity {
         is_repo: true,
         total_commits: git::commit_count(root)?,
@@ -222,10 +220,7 @@ fn code_stats_limited(root: &Path, max_files: usize) -> CodeStats {
             stats.binary_skipped += 1;
             continue;
         }
-        let ext = path
-            .extension()
-            .map(|e| format!(".{}", e.to_string_lossy().to_lowercase()))
-            .unwrap_or_else(|| "(no extension)".into());
+        let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy().to_lowercase())).unwrap_or_else(|| "(no extension)".into());
         let lines = count_lines(&bytes);
         let slot = by_ext.entry(ext).or_default();
         slot.0 += 1;
@@ -249,8 +244,7 @@ fn named(db: &Db, sql: &str, args: impl rusqlite::Params) -> Result<Vec<Named>> 
 fn agent_activity(db: &Db, since: i64, tz: i64) -> Result<(Vec<Day>, Vec<Named>, i64)> {
     let conn = db.conn();
     let mut stmt = conn.prepare("SELECT at,action FROM audit_events WHERE actor LIKE 'agent:%' AND at>=?1")?;
-    let rows: Vec<(i64, String)> =
-        stmt.query_map([since], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    let rows: Vec<(i64, String)> = stmt.query_map([since], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
     let mut actions = BTreeMap::new();
     for (_, a) in &rows {
         *actions.entry(a.clone()).or_default() += 1;
@@ -384,7 +378,10 @@ mod tests {
         let now = 1_710_244_800; // 2024-03-12T12:00:00Z
         let utc = git_activity(root, now, 0).unwrap();
         assert_eq!(utc.total_commits, 3);
-        assert_eq!(utc.days.iter().map(|d| (d.day.as_str(), d.count)).collect::<Vec<_>>(), [("2024-03-10", 1), ("2024-03-11", 1), ("2024-03-12", 1)]);
+        assert_eq!(
+            utc.days.iter().map(|d| (d.day.as_str(), d.count)).collect::<Vec<_>>(),
+            [("2024-03-10", 1), ("2024-03-11", 1), ("2024-03-12", 1)]
+        );
         assert_eq!((utc.current_streak, utc.longest_streak), (3, 3));
         let west = git_activity(root, now, -300).unwrap();
         assert_eq!(west.days.iter().map(|d| (d.day.as_str(), d.count)).collect::<Vec<_>>(), [("2024-03-10", 2), ("2024-03-12", 1)]);

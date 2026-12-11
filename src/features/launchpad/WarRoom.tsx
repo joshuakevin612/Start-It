@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { launchpadApi, type BriefState, type PersonaReport, type Venture, type WarProgress, type WarReport } from "../../ipc/launchpad";
+import HowTo from "../../components/HowTo";
+import Term from "../../components/Term";
 import { useStore } from "../../store";
 import { Busy, List, ProviderNotice, Section, StaleBanner, useJob } from "./common";
 import { PERSONAS, timeAgo } from "./lib";
 
 const FORMULA =
-  "Liftoff Score = rounded mean of the Skeptic, Champion and Operator scores. It is a model assessment of the written brief, not a measurement.";
+  "The Liftoff Score is the average of the three reviewers' scores. It is the AI's opinion of what you wrote down, not a measurement of the real market.";
 
 function Persona({ label, blurb, r, model }: { label: string; blurb: string; r: PersonaReport; model: string }) {
   return (
@@ -74,15 +76,29 @@ export default function WarRoom({ venture }: { venture: Venture }) {
   return (
     <>
       <h2>War Room</h2>
-      <p className="hint">Three independent personas review your brief at the same time, then a synthesis combines them. If any call fails, nothing is saved.</p>
+      <HowTo
+        id="warroom"
+        what={
+          <>
+            The <Term k="warroom">War Room</Term> tests your idea. Three AI reviewers (a Skeptic, a Champion and an Operator) read your brief separately, then a summary combines them into a <Term k="liftoff">Liftoff Score</Term> from 0 to 100.
+          </>
+        }
+        steps={[
+          "Make sure you have written your brief on the Venture page.",
+          "Click “Run the War Room” and wait a minute or two. If anything fails, nothing is saved, so you can just try again.",
+          "Read the summary first (blind spots, risks, next actions), then each reviewer's view.",
+          "Change your brief and run it again. The older reports stay in the history.",
+        ]}
+      />
+      <p className="hint">Three independent reviewers read your brief at the same time, then a summary combines them.</p>
       <StaleBanner items={brief?.stale ?? []} kind="war_room" what="report" />
       <ProviderNotice />
       <div className="actions lp-row">
         <button className="primary" disabled={job.busy || !canRun} onClick={() => void run()}>
           {report ? "Run a new War Room" : "Run the War Room"}
         </button>
-        <Busy busy={job.busy} cancel={job.cancel} label="Running… " />
-        {!canRun && <span className="hint">Create a brief on the Venture page first.</span>}
+        <Busy busy={job.busy} cancel={job.cancel} label="Three reviewers are reading… " />
+        {!canRun && <span className="hint">You need a brief first: open Venture in the left bar and describe your idea.</span>}
       </div>
       {job.busy && (
         <ul className="lp-list">
@@ -94,7 +110,7 @@ export default function WarRoom({ venture }: { venture: Venture }) {
               </li>
             );
           })}
-          <li>Synthesis: {synthesizing ? "writing…" : "waiting for the three reviews"}</li>
+          <li>Summary: {synthesizing ? "writing…" : "waiting for the three reviews"}</li>
         </ul>
       )}
 
@@ -109,7 +125,7 @@ export default function WarRoom({ venture }: { venture: Venture }) {
               {report.skeptic.score} Skeptic + {report.champion.score} Champion + {report.operator.score} Operator, divided by 3 and rounded. {FORMULA}
             </p>
           </Section>
-          <Section title="Synthesis">
+          <Section title="Summary of all three reviews">
             <p>{report.synthesis.summary}</p>
             {(
               [
@@ -137,7 +153,7 @@ export default function WarRoom({ venture }: { venture: Venture }) {
       )}
 
       {reports.length > 1 && (
-        <Section title="History">
+        <Section title="Earlier reports">
           <table>
             <thead>
               <tr>
@@ -155,7 +171,7 @@ export default function WarRoom({ venture }: { venture: Venture }) {
                   <td>{r.liftoff_score}</td>
                   <td>
                     <button disabled={r.id === report?.id} onClick={() => setShown(r.id)}>
-                      {r.id === report?.id ? "Shown" : "Show"}
+                      {r.id === report?.id ? "Showing" : "Show this report"}
                     </button>
                   </td>
                 </tr>

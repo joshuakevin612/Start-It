@@ -174,6 +174,9 @@ pub struct ProviderView {
     #[serde(flatten)]
     provider: Provider,
     has_key: bool,
+    has_backup: bool,
+    /// When the provider last accepted the key (milliseconds), if it was ever checked.
+    checked_at: Option<i64>,
 }
 
 #[tauri::command(async)]
@@ -182,40 +185,68 @@ pub fn provider_list(app: S) -> Result<Vec<ProviderView>> {
         .into_iter()
         .map(|provider| {
             let has_key = secrets::get(&provider.id)?.is_some();
-            Ok(ProviderView { provider, has_key })
+            let has_backup = secrets::get(&secrets::backup_id(&provider.id))?.is_some();
+            let checked_at = crate::keys::checked_at(&app.db, &provider.id);
+            Ok(ProviderView { provider, has_key, has_backup, checked_at })
         })
         .collect()
 }
 
-/// There is deliberately no command that returns a saved key.
-#[tauri::command(async)]
-pub fn provider_save(app: S, mut provider: Provider, api_key: Option<String>) -> Result<()> {
+/// There is deliberately no command that returns a saved key. The reply is a plain sentence for the page to show.
+#[tauri::command]
+pub async fn provider_save(app: S<'_>, mut provider: Provider, api_key: Option<String>) -> Result<String> {
     let existing = gateway::providers(&app.db)?.into_iter().find(|p| p.id == provider.id);
     if provider.id.is_empty() {
         provider.id = uuid::Uuid::now_v7().to_string();
     } else if existing.is_none() {
         return Err(Error::Invalid("unknown provider".into()));
     }
-    let new_key = api_key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty());
+    let new_key = match api_key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {
+        Some(k) => Some(crate::keys::clean(&k)?),
+        None => None,
+    };
     gateway::save_provider(&app.db, &provider)?;
-    let saved = gateway::providers(&app.db)?.into_iter().find(|p| p.id == provider.id);
+    let saved = gateway::providers(&app.db)?
+        .into_iter()
+        .find(|p| p.id == provider.id)
+        .ok_or_else(|| Error::Invalid("the provider was not saved".into()))?;
     // A saved key belongs to one destination. Changing it must not send the old key elsewhere.
-    if let (Some(old), Some(new)) = (&existing, &saved) {
-        if (old.base_url != new.base_url || old.kind != new.kind) && new_key.is_none() {
+    if let Some(old) = &existing {
+        if (old.base_url != saved.base_url || old.kind != saved.kind) && new_key.is_none() {
             secrets::delete(&provider.id)?;
+            secrets::delete(&secrets::backup_id(&provider.id))?;
         }
     }
+    let mut note = "Saved.".to_string();
     if let Some(key) = new_key {
-        secrets::set(&provider.id, &key)?;
-        audit::record(&app.db, &Actor::User, "key.save", &provider.label, "ok")?;
+        let checked = gateway::check_key(&saved, &key).await;
+        if let Err(e) = checked {
+            if existing.is_none() {
+                gateway::delete_provider(&app.db, &saved.id)?;
+            }
+            audit::record(&app.db, &Actor::User, "key.save", &saved.label, "rejected")?;
+            return Err(e);
+        }
+        if matches!(checked, Ok(gateway::KeyCheck::Accepted)) {
+            crate::keys::mark_checked(&app.db, &saved.id)?;
+            note = format!("Saved. {} accepted the key.", saved.label);
+        } else {
+            note = "Saved, but StartIt could not check the key right now (no connection?). It is used the next time you ask the AI something.".into();
+        }
+        secrets::set(&saved.id, &key)?;
+        audit::record(&app.db, &Actor::User, "key.save", &saved.label, "ok")?;
     }
-    audit::record(&app.db, &Actor::User, "provider.save", &provider.label, "ok")
+    audit::record(&app.db, &Actor::User, "provider.save", &saved.label, "ok")?;
+    Ok(note)
 }
 
 #[tauri::command(async)]
 pub fn provider_delete(app: S, id: String) -> Result<()> {
+    let label = gateway::providers(&app.db)?.into_iter().find(|p| p.id == id).map_or(id.clone(), |p| p.label);
     secrets::delete(&id)?;
+    secrets::delete(&secrets::backup_id(&id))?;
     gateway::delete_provider(&app.db, &id)?;
+    audit::record(&app.db, &Actor::User, "key.remove", &label, "ok")?;
     audit::record(&app.db, &Actor::User, "provider.delete", &id, "ok")
 }
 

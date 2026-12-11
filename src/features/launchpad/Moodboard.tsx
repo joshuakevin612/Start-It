@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { launchpadApi, type Counted, type DesignProfile } from "../../ipc/launchpad";
+import HowTo from "../../components/HowTo";
+import Term from "../../components/Term";
 import { useStore } from "../../store";
 import { Busy, List, ProviderNotice, Section, useJob } from "./common";
 import { readableOn, roleList, splitUrls } from "./lib";
@@ -27,16 +29,16 @@ function Detail({ p, onChange }: { p: DesignProfile; onChange: () => Promise<voi
     const r = await job.run((rid) => launchpadApi.refineProfile(p.id, instruction, rid));
     if (r) {
       setInstruction("");
-      say("Design tokens updated");
+      say("Design settings updated");
       await onChange();
     }
   }
   async function rename() {
-    const name = await ask(`New name for "${p.name}"`, { input: true, confirmLabel: "Rename" });
+    const name = await ask(`New name for "${p.name}"`, { input: true, confirmLabel: "Rename this look" });
     if (name?.trim()) await launchpadApi.renameProfile(p.id, name).then(onChange, fail);
   }
   async function remove() {
-    if ((await ask(`Delete the design profile "${p.name}"? Landing pages that use it fall back to the default look.`, { confirmLabel: "Delete" })) === null) return;
+    if ((await ask(`Delete the look "${p.name}"? Landing pages that use it go back to the default look.`, { confirmLabel: "Delete this look" })) === null) return;
     await launchpadApi.deleteProfile(p.id).then(onChange, fail);
   }
 
@@ -46,7 +48,7 @@ function Detail({ p, onChange }: { p: DesignProfile; onChange: () => Promise<voi
         <h3>{p.name}</h3>
         <div className="actions">
           <button onClick={() => void rename()}>Rename</button>
-          <button onClick={() => void remove()}>Delete</button>
+          <button onClick={() => void remove()}>Delete this look</button>
         </div>
       </div>
       <h4 className="lp-h4">Colors</h4>
@@ -57,19 +59,19 @@ function Detail({ p, onChange }: { p: DesignProfile; onChange: () => Promise<voi
             <small>×{c.count}</small>
           </div>
         ))}
-        {!t.colors.length && <p className="hint">No colors found in the readable CSS.</p>}
+        {!t.colors.length && <p className="hint">No colors were found in the site's style code.</p>}
       </div>
       <p className="hint">
         {roleList(t).map((r) => `${r.role}: ${r.color}`).join(" · ") || "No roles could be guessed."} {t.roles.note}
       </p>
       <h4 className="lp-h4">Fonts</h4>
-      <Chips items={t.fonts} empty="No font-family declarations found." />
+      <Chips items={t.fonts} empty="No fonts were found." />
       {t.google_fonts.length > 0 && <p className="hint">Google Fonts linked: {t.google_fonts.join(", ")}</p>}
-      <h4 className="lp-h4">Font sizes</h4>
+      <h4 className="lp-h4">Text sizes</h4>
       <Chips items={t.font_sizes} empty="None found." />
-      <h4 className="lp-h4">Spacing</h4>
+      <h4 className="lp-h4">Spacing between things</h4>
       <Chips items={t.spacing} empty="None found." />
-      <h4 className="lp-h4">Border radii</h4>
+      <h4 className="lp-h4">Corner roundness</h4>
       <div className="lp-chips">
         {t.radii.map((r) => (
           <span key={r.value} className="lp-chip">
@@ -82,7 +84,7 @@ function Detail({ p, onChange }: { p: DesignProfile; onChange: () => Promise<voi
       <Chips items={t.shadows} empty="None found." />
       {t.custom_properties.length > 0 && (
         <details>
-          <summary>CSS custom properties ({t.custom_properties.length})</summary>
+          <summary>Technical details: the site's named style values ({t.custom_properties.length})</summary>
           <table>
             <tbody>
               {t.custom_properties.map((c) => (
@@ -100,18 +102,18 @@ function Detail({ p, onChange }: { p: DesignProfile; onChange: () => Promise<voi
         </details>
       )}
       <h4 className="lp-h4">Design notes</h4>
-      {p.notes ? <p className="lp-notes">{p.notes}</p> : <p className="hint">No notes: no model was available when this was analyzed.</p>}
-      <h4 className="lp-h4">Sources</h4>
-      <List items={p.sources.map((s) => `${s.final_url} · ${s.stylesheets_fetched} stylesheet(s) read${s.stylesheets_failed.length ? `, ${s.stylesheets_failed.length} failed` : ""}${s.title ? ` · "${s.title}"` : ""}`)} />
-      <h4 className="lp-h4">Refine with words</h4>
+      {p.notes ? <p className="lp-notes">{p.notes}</p> : <p className="hint">No notes: no AI key was available when this was analysed. Add one on the Keys page and refine again.</p>}
+      <h4 className="lp-h4">Websites it came from</h4>
+      <List items={p.sources.map((s) => `${s.final_url} · ${s.stylesheets_fetched} style file(s) read${s.stylesheets_failed.length ? `, ${s.stylesheets_failed.length} could not be read` : ""}${s.title ? ` · "${s.title}"` : ""}`)} />
+      <h4 className="lp-h4">Adjust it with words</h4>
       <div className="lp-inline">
         <input value={instruction} placeholder="For example: warmer colors and rounder corners" onChange={(e) => setInstruction(e.target.value)} />
         <button className="primary" disabled={job.busy || !instruction.trim()} onClick={() => void refine()}>
-          Refine
+          Adjust the look
         </button>
-        <Busy busy={job.busy} cancel={job.cancel} label="Refining… " />
+        <Busy busy={job.busy} cancel={job.cancel} label="Adjusting… " />
       </div>
-      <p className="hint">The model changes the tokens; they are checked (valid colors, lengths, fonts) before they are saved.</p>
+      <p className="hint">The AI changes the values, and StartIt checks they are valid colors, sizes and fonts before saving.</p>
     </div>
   );
 }
@@ -152,26 +154,36 @@ export default function Moodboard() {
   return (
     <>
       <h2>Moodboard</h2>
-      <p className="lp-notice">
-        Analysis reads the sites' real CSS (inline styles and up to 10 linked stylesheets per page). Screenshots are not captured, so nothing is judged from how a page looks. Colors, fonts, sizes, spacing and radii are counted from the code; color roles are a heuristic guess.
-      </p>
+      <HowTo
+        id="moodboard"
+        what={
+          <>
+            The <Term k="moodboard">Moodboard</Term> learns the look of websites you admire (colors, fonts, spacing) so your landing page can look similar. It reads the sites' real style code. It does not look at screenshots, so nothing is judged by eye.
+          </>
+        }
+        steps={[
+          "Paste the web addresses of up to 5 sites you like, one per line (for example https://example.com).",
+          "Click “Read these websites”. Optionally give the result a name first.",
+          <>Under “Saved looks” you can adjust it with words, for example “warmer colors and rounder corners”. Choose it as the <Term k="designprofile">design profile</Term> on the Landing page.</>,
+        ]}
+      />
       <ProviderNotice />
-      <Section title="Analyze reference sites">
+      <Section title="Sites to learn from">
         <div className="lp-form">
           <label>
-            Profile name (optional)
+            Name for this look (optional)
             <input value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           <label className="wide">
-            Web addresses, up to 5 (one per line)
+            Web addresses of sites you like, up to 5 (one per line)
             <textarea rows={4} value={urls} placeholder={"https://example.com\nhttps://another.example"} onChange={(e) => setUrls(e.target.value)} />
           </label>
         </div>
         <div className="actions lp-row">
           <button className="primary" disabled={job.busy || count === 0 || count > 5} onClick={() => void analyze()}>
-            Analyze
+            Read these websites
           </button>
-          <Busy busy={job.busy} cancel={job.cancel} label="Fetching and reading CSS… " />
+          <Busy busy={job.busy} cancel={job.cancel} label="Reading the websites… " />
           {count > 5 && <span className="warn">At most 5 addresses.</span>}
         </div>
         {warnings.map((w) => (
@@ -181,9 +193,9 @@ export default function Moodboard() {
         ))}
       </Section>
 
-      <Section title="Design profiles">
+      <Section title="Saved looks">
         {!profiles.length ? (
-          <p className="hint">No profiles yet. Analyze a site above to create one.</p>
+          <p className="hint">No look is saved yet. Paste a website address above and click “Read these websites”.</p>
         ) : (
           <>
             <div className="lp-chips">

@@ -17,6 +17,8 @@ pub struct Lead {
     pub message: String,
     pub captured_at: i64,
     pub external_id: Option<String>,
+    pub stage: String,
+    pub tags: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +52,11 @@ fn civil_from_days(z: i64) -> (i64, i64, i64) {
 }
 
 /// `2026-01-31T10:20:30.123Z` (or with a +hh:mm offset) to milliseconds since the Unix epoch.
+pub(crate) fn valid_email(email: &str) -> bool {
+    email.chars().count() <= 254
+        && Regex::new(r"^[^\s@<>,;:?&]+@[^\s@<>,;:?&]+\.[^\s@<>,;:?&]+$").is_ok_and(|r| r.is_match(email))
+}
+
 pub fn parse_time(s: &str) -> Option<i64> {
     let re = Regex::new(r"^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(?:[Zz]|([+-])(\d{2}):(\d{2}))$").ok()?;
     let c = re.captures(s.trim())?;
@@ -76,7 +83,7 @@ pub fn iso(ms: i64) -> String {
 
 // ---------- import ----------
 
-fn text_field(v: &serde_json::Value, key: &str, max: usize, required: bool) -> Result<String> {
+pub(crate) fn text_field(v: &serde_json::Value, key: &str, max: usize, required: bool) -> Result<String> {
     match v.get(key) {
         Some(serde_json::Value::String(s)) => {
             let s = s.trim().to_string();
@@ -106,19 +113,46 @@ pub fn import_json(db: &Db, venture_id: &str, external_id: &str, bytes: &[u8]) -
             Err(Error::Invalid(format!("{external_id} already belongs to another venture")))
         };
     }
+    let handled: i64 = db.conn().query_row(
+        "SELECT count(*) FROM handled_signups WHERE external_id=?1 AND venture_id=?2",
+        params![external_id, venture_id],
+        |r| r.get(0),
+    )?;
+    if handled > 0 {
+        return Ok(Imported::Duplicate);
+    }
     let v: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| Error::Invalid("not valid JSON".into()))?;
     if !v.is_object() {
         return Err(Error::Invalid("not a JSON object".into()));
     }
     let email = text_field(&v, "email", 254, true)?.to_lowercase();
-    let valid = Regex::new(r"^[^\s@]+@[^\s@]+\.[^\s@]+$").map_err(|e| Error::Invalid(e.to_string()))?;
-    if !valid.is_match(&email) {
+    if !valid_email(&email) {
         return Err(Error::Invalid("email is not valid".into()));
     }
     let name = text_field(&v, "name", 200, false)?;
     let message = text_field(&v, "message", 2000, false)?;
     let captured = text_field(&v, "captured_at", 40, true)?;
     let captured_at = parse_time(&captured).ok_or_else(|| Error::Invalid("captured_at is not a valid time".into()))?;
+    // The same person signing up again (or one added by hand) stays one entry.
+    let known: Option<i64> = db
+        .conn()
+        .query_row(
+            "SELECT id FROM leads WHERE venture_id=?1 AND email=?2 ORDER BY id LIMIT 1",
+            params![venture_id, email],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(lead_id) = known {
+        let mut guard = db.conn();
+        let tx = guard.transaction()?;
+        tx.execute(
+            "INSERT INTO lead_events(lead_id,at,kind,text) VALUES(?1,?2,'note',?3)",
+            params![lead_id, captured_at, format!("Signed up on your landing page. {message}").trim()],
+        )?;
+        tx.execute("INSERT INTO handled_signups(external_id,venture_id) VALUES(?1,?2)", params![external_id, venture_id])?;
+        tx.commit()?;
+        return Ok(Imported::Duplicate);
+    }
     let raw = serde_json::json!({"email": email, "name": name, "message": message, "captured_at": captured});
     db.conn().execute(
         "INSERT INTO leads(venture_id,source,email,name,message,captured_at,external_id,raw)
@@ -168,13 +202,34 @@ pub async fn sync(db: &Db, venture_id: &str, client: &BlobClient, delete_after: 
     Ok(report)
 }
 
+/// Import from several stores (the main one, then the optional backup one) and add the reports up.
+/// A store that fails stops the run with its error only if it is the first; a failing backup
+/// store is reported in `skipped` so the main store's leads are still kept.
+pub async fn sync_stores(db: &Db, venture_id: &str, clients: &[&BlobClient], delete_after: bool) -> Result<SyncReport> {
+    let mut total = SyncReport::default();
+    for (i, client) in clients.iter().enumerate() {
+        match sync(db, venture_id, client, delete_after).await {
+            Ok(r) => {
+                total.listed += r.listed;
+                total.imported += r.imported;
+                total.duplicates += r.duplicates;
+                total.deleted += r.deleted;
+                total.skipped.extend(r.skipped);
+            }
+            Err(e) if i == 0 => return Err(e),
+            Err(e) => total.skipped.push(format!("backup store: {e}")),
+        }
+    }
+    Ok(total)
+}
+
 // ---------- read ----------
 
 /// Newest first.
 pub fn list(db: &Db, venture_id: &str) -> Result<Vec<Lead>> {
     let conn = db.conn();
     let mut stmt = conn.prepare(
-        "SELECT id,venture_id,source,email,name,message,captured_at,external_id FROM leads
+        "SELECT id,venture_id,source,email,name,message,captured_at,external_id,stage,tags FROM leads
          WHERE venture_id=?1 ORDER BY captured_at DESC, id DESC",
     )?;
     let rows = stmt.query_map([venture_id], |r| {
@@ -187,6 +242,8 @@ pub fn list(db: &Db, venture_id: &str) -> Result<Vec<Lead>> {
             message: r.get(5)?,
             captured_at: r.get(6)?,
             external_id: r.get(7)?,
+            stage: r.get(8)?,
+            tags: r.get(9)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -204,15 +261,17 @@ fn cell(s: &str) -> String {
 
 /// CSV with a UTF-8 byte order mark so Excel reads it correctly.
 pub fn to_csv(leads: &[Lead]) -> String {
-    let mut out = String::from("\u{feff}captured_at,email,name,message,source\r\n");
+    let mut out = String::from("\u{feff}captured_at,email,name,message,source,stage,tags\r\n");
     for l in leads {
         out.push_str(&format!(
-            "{},{},{},{},{}\r\n",
+            "{},{},{},{},{},{},{}\r\n",
             iso(l.captured_at),
             cell(&l.email),
             cell(&l.name),
             cell(&l.message),
-            cell(&l.source)
+            cell(&l.source),
+            cell(&l.stage),
+            cell(&l.tags)
         ));
     }
     out
@@ -269,8 +328,8 @@ mod tests {
         let mut l = list(&db, &v.id).unwrap();
         l[0].name = "=HYPERLINK(\"x\")".into();
         let csv = to_csv(&l);
-        assert!(csv.starts_with("\u{feff}captured_at,email,name,message,source\r\n"));
-        assert!(csv.contains("2026-03-01T10:00:00Z,ann@example.com,\"'=HYPERLINK(\"\"x\"\")\",\"Hi, =there\",landing\r\n"), "{csv}");
+        assert!(csv.starts_with("\u{feff}captured_at,email,name,message,source,stage,tags\r\n"));
+        assert!(csv.contains("2026-03-01T10:00:00Z,ann@example.com,\"'=HYPERLINK(\"\"x\"\")\",\"Hi, =there\",landing,new,\r\n"), "{csv}");
     }
 
     #[tokio::test]
@@ -305,5 +364,40 @@ mod tests {
         let again = sync(&db, &v.id, &client, false).await.unwrap();
         assert_eq!((again.imported, again.duplicates, again.deleted), (0, 2, 0));
         assert_eq!(count(&db, &v.id).unwrap(), 2);
+    }
+
+    #[tokio::test]
+    async fn sync_stores_imports_from_both_stores_and_survives_a_failing_backup() {
+        let db = Db::open_in_memory().unwrap();
+        let v = venture::create(&db, "A", None).unwrap();
+        async fn store(name: &'static str, email: &'static str) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+            let base = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+            let b = base.clone();
+            let (url, log) = http_server(move |path, _| {
+                let base = b.lock().unwrap().clone();
+                match path {
+                    p if p.starts_with("/?") => Some((200, "application/json", vec![], serde_json::to_vec(&serde_json::json!({"blobs":[{"url": format!("{base}/blob/{name}"), "pathname": format!("leads/{name}"), "size": 1, "uploadedAt": "x"}],"hasMore":false})).unwrap())),
+                    p if p == format!("/blob/{name}") => Some((200, "application/json", vec![], lead(email))),
+                    _ => None,
+                }
+            })
+            .await;
+            *base.lock().unwrap() = url.clone();
+            (url, log)
+        }
+        let (a, _) = store("a.json", "a@example.com").await;
+        let (b, _) = store("b.json", "b@example.com").await;
+        let main = BlobClient::new(&a, "vercel_blob_rw_one_secret").unwrap();
+        let backup = BlobClient::new(&b, "vercel_blob_rw_two_secret").unwrap();
+        let report = sync_stores(&db, &v.id, &[&main, &backup], false).await.unwrap();
+        assert_eq!((report.listed, report.imported), (2, 2));
+        assert_eq!(count(&db, &v.id).unwrap(), 2);
+
+        // A backup store that cannot be reached is reported, not fatal; a failing main store is an error.
+        let dead = BlobClient::new("http://127.0.0.1:1", "vercel_blob_rw_three_secret").unwrap();
+        let again = sync_stores(&db, &v.id, &[&main, &dead], false).await.unwrap();
+        assert_eq!((again.imported, again.duplicates), (0, 1));
+        assert!(again.skipped.iter().any(|s| s.starts_with("backup store:")));
+        assert!(sync_stores(&db, &v.id, &[&dead, &main], false).await.is_err());
     }
 }

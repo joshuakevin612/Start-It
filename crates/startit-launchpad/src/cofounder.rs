@@ -102,6 +102,11 @@ pub fn context(db: &Db, venture_id: &str) -> Result<String> {
     let leads: i64 =
         db.conn().query_row("SELECT count(*) FROM leads WHERE venture_id=?1", [venture_id], |r| r.get(0))?;
     out.push_str(&format!("\nLEADS captured so far (imported into StartIt): {leads}\n"));
+    if leads > 0 {
+        let stages: Vec<String> =
+            crate::crm::pipeline(db, venture_id)?.into_iter().map(|(s, n)| format!("{s} {n}")).collect();
+        out.push_str(&format!("Lead pipeline: {}\n", stages.join(", ")));
+    }
 
     let decisions: Vec<String> = crate::spark::turns(db, venture_id, 8)?
         .into_iter()

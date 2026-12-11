@@ -1,21 +1,46 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
+import HowTo from "../../components/HowTo";
+import Term from "../../components/Term";
+import KeysLink from "../KeysLink";
+import { goTo } from "../../nav";
 import { devopsApi, type Deployment, type LogLine, type VercelProject } from "../../ipc/devops";
 import { useStore } from "../../store";
 import { copy, useAct, usePoll } from "./hooks";
 import { ago, when } from "./lib";
 
 const FINAL = (state: string) => !["QUEUED", "INITIALIZING", "BUILDING"].includes(state);
+const STATE_LABEL: Record<string, string> = {
+  READY: "Live",
+  BUILDING: "Being built",
+  QUEUED: "Waiting to start",
+  INITIALIZING: "Starting",
+  ERROR: "Failed",
+  CANCELED: "Cancelled",
+};
 const tone = (state: string) => (state === "READY" ? "ok" : state === "ERROR" || state === "CANCELED" ? "warn" : "");
 
+const help = (
+  <HowTo
+    id="deploy"
+    what={
+      <>
+        Shows your websites on <Term k="vercel">Vercel</Term>, the company that puts them on the internet. You can see each <Term k="deployment">published version</Term>, read why one failed and publish it again.
+      </>
+    }
+    steps={[
+      "If you have not connected Vercel yet, click “Add it on the Keys page” and follow the steps there.",
+      "Come back and click “Link to this folder” on the Vercel project that belongs to this project.",
+      "Click “Versions” on a project to see every time it was published, and “Build log” to see what went wrong in a failed one.",
+      "To put your landing page online, use the Publish section on the Landing page (in Launchpad). That is simpler.",
+    ]}
+  />
+);
+
 export default function Deploy({ workspaceId }: { workspaceId: string }) {
-  const { fail, say } = useStore();
+  const { fail } = useStore();
   const { data: state, reload } = usePoll(() => devopsApi.vercel(workspaceId), null);
-  const act = useAct(reload);
-  const [token, setToken] = useState("");
-  const [team, setTeam] = useState("");
   const [overview, setOverview] = useState<Awaited<ReturnType<typeof devopsApi.vercelOverview>> | null>(null);
   const [loadingOverview, setLoadingOverview] = useState(false);
-  useEffect(() => setTeam(state?.team ?? ""), [state?.team]);
 
   const connected = state?.connected ?? false;
   const loadOverview = useCallback(() => {
@@ -32,37 +57,15 @@ export default function Deploy({ workspaceId }: { workspaceId: string }) {
 
   if (!state) return <p className="hint">Loading…</p>;
 
-  const connect = (e: FormEvent) => {
-    e.preventDefault();
-    void act(async () => {
-      const account = await devopsApi.vercelConnect(token, team);
-      setToken("");
-      say(`Connected to Vercel as ${account.username}`);
-    });
-  };
-
   if (!connected) {
     return (
       <>
         <h2>Deploy</h2>
+        {help}
         <p className="hint">
-          Connect your Vercel account to see projects and deployments, read build logs, and redeploy from here. Create a token at
-          vercel.com/account/tokens and paste it below. It is checked with Vercel, then stored in the Windows Credential Manager;
-          it is never shown again or given to the page.
+          Connect your Vercel account to see your websites, read why a publish failed and publish again from here.
         </p>
-        <form className="agent-form" onSubmit={connect}>
-          <label className="wide">
-            Access token
-            <input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
-          </label>
-          <label>
-            Team ID (optional)
-            <input value={team} onChange={(e) => setTeam(e.target.value)} placeholder="team_…" />
-          </label>
-          <button className="primary" disabled={!token.trim()}>
-            Connect
-          </button>
-        </form>
+        <KeysLink what="Your Vercel connection">Vercel is not connected yet.</KeysLink>
       </>
     );
   }
@@ -70,6 +73,7 @@ export default function Deploy({ workspaceId }: { workspaceId: string }) {
   return (
     <>
       <h2>Deploy</h2>
+      {help}
       <div className="dv-row">
         <span>
           {overview ? (
@@ -85,21 +89,11 @@ export default function Deploy({ workspaceId }: { workspaceId: string }) {
         <button onClick={loadOverview} disabled={loadingOverview}>
           Refresh
         </button>
-        <button onClick={() => void act(() => devopsApi.vercelDisconnect())}>Disconnect and delete token</button>
+        <button onClick={() => goTo("keys")}>Change this on the Keys page</button>
       </div>
-      <form
-        className="agent-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void act(() => devopsApi.vercelSetTeam(team)).then((ok) => ok && say("Team saved"));
-        }}
-      >
-        <label>
-          Team ID
-          <input value={team} onChange={(e) => setTeam(e.target.value)} placeholder="empty for your personal account" />
-        </label>
-        <button disabled={team.trim() === state.team}>Save team</button>
-      </form>
+      <p className="hint">
+        Your Vercel <Term k="token">token</Term> and <Term k="team">team ID</Term> are changed on the Keys page.{state.team ? ` Team in use: ${state.team}.` : ""}
+      </p>
 
       {overview && (
         <Projects workspaceId={workspaceId} projects={overview.projects} linkedId={state.linked?.id ?? null} onLinked={reload} />
@@ -117,7 +111,7 @@ function Projects({ workspaceId, projects, linkedId, onLinked }: { workspaceId: 
     try {
       await devopsApi.vercelLink(workspaceId, { id: p.id, name: p.name });
       await onLinked();
-      say(`${p.name} is now linked to this folder`);
+      say(`${p.name} is now linked to this project folder`);
     } catch (e) {
       fail(e);
     }
@@ -127,14 +121,14 @@ function Projects({ workspaceId, projects, linkedId, onLinked }: { workspaceId: 
     <>
       <h2>Projects</h2>
       {projects.length === 0 ? (
-        <p className="hint">This account has no projects yet.</p>
+        <p className="hint">Your Vercel account has no websites yet. Publish your landing page from the Landing page in Launchpad and it will appear here.</p>
       ) : (
         <table>
           <thead>
             <tr>
-              <th>Project</th>
-              <th>Framework</th>
-              <th>Production URL</th>
+              <th>Website</th>
+              <th><Term k="framework">Built with</Term></th>
+              <th>Public address</th>
               <th />
             </tr>
           </thead>
@@ -142,26 +136,26 @@ function Projects({ workspaceId, projects, linkedId, onLinked }: { workspaceId: 
             {projects.map((p) => (
               <tr key={p.id} className={p.id === selected ? "dv-selected" : undefined}>
                 <td>
-                  {p.name} {p.id === linkedId && <span className="dv-badge">linked to this folder</span>}
+                  {p.name} {p.id === linkedId && <span className="dv-badge">linked to this project folder</span>}
                 </td>
                 <td>{p.framework ?? "–"}</td>
                 <td>
                   {p.production_urls.length === 0 ? (
-                    <span className="hint">none reported</span>
+                    <span className="hint">none yet</span>
                   ) : (
                     p.production_urls.map((u) => (
                       <div key={u}>
                         {u}{" "}
                         <button className="link" onClick={() => void copy(u, say)}>
-                          Copy
+                          Copy address
                         </button>
                       </div>
                     ))
                   )}
                 </td>
                 <td className="actions">
-                  <button onClick={() => setSelected(p.id)}>Deployments</button>
-                  {p.id !== linkedId && <button onClick={() => void link(p)}>Link to this folder</button>}
+                  <button onClick={() => setSelected(p.id)}>Versions</button>
+                  {p.id !== linkedId && <button onClick={() => void link(p)}>Link to this project folder</button>}
                 </td>
               </tr>
             ))}
@@ -197,44 +191,46 @@ function Deployments({ workspaceId, project }: { workspaceId: string; project: V
 
   async function redeploy(d: Deployment) {
     const production = d.target === "production";
-    const target = production ? "production" : "a preview";
-    const ok = await ask(`Redeploy ${project.name} to ${target}? This builds ${d.id} again on Vercel${production ? " and replaces what visitors see" : ""}.`, {
-      confirmLabel: production ? "Redeploy to production" : "Redeploy preview",
-    });
+    const ok = await ask(
+      production
+        ? `Publish "${project.name}" again? This puts this version on the public internet and replaces what visitors see now.`
+        : `Rebuild "${project.name}" as a private test copy? Visitors do not see test copies.`,
+      { confirmLabel: production ? "Publish again to the public site" : "Rebuild the test copy" },
+    );
     if (ok === null) return;
-    if (await act(() => devopsApi.vercelRedeploy(workspaceId, d.id, project.name, production))) say("Redeploy started");
+    if (await act(() => devopsApi.vercelRedeploy(workspaceId, d.id, project.name, production))) say("Publishing again. This can take a minute.");
   }
 
   return (
     <>
-      <h2>Deployments of {project.name}</h2>
+      <h2>Published versions of {project.name}</h2>
       {!rows ? (
         <p className="hint">Loading…</p>
       ) : rows.length === 0 ? (
-        <p className="hint">No deployments yet.</p>
+        <p className="hint">This website has never been published.</p>
       ) : (
         <table>
           <thead>
             <tr>
-              <th>State</th>
-              <th>Target</th>
-              <th>Created</th>
-              <th>URL</th>
+              <th>Status</th>
+              <th>Kind</th>
+              <th>When</th>
+              <th>Address</th>
               <th />
             </tr>
           </thead>
           <tbody>
             {rows.map((d) => (
               <tr key={d.id}>
-                <td className={tone(d.state)}>{d.state}</td>
-                <td>{d.target ?? "preview"}</td>
+                <td className={tone(d.state)} title={d.state}>{STATE_LABEL[d.state] ?? d.state}</td>
+                <td>{d.target === "production" ? "Public site" : "Test copy"}</td>
                 <td title={d.created_at ? when(d.created_at) : ""}>{d.created_at ? ago(d.created_at) : "–"}</td>
                 <td>
                   {d.url ? (
                     <>
                       {d.url}{" "}
                       <button className="link" onClick={() => void copy(d.url!, say)}>
-                        Copy
+                        Copy address
                       </button>
                     </>
                   ) : (
@@ -242,9 +238,9 @@ function Deployments({ workspaceId, project }: { workspaceId: string; project: V
                   )}
                 </td>
                 <td className="actions">
-                  <button onClick={() => void showLogs(d.id)}>Build log</button>
+                  <button onClick={() => void showLogs(d.id)}>Show build log</button>
                   <button disabled={!FINAL(d.state)} onClick={() => void redeploy(d)}>
-                    Redeploy
+                    Publish again
                   </button>
                 </td>
               </tr>
@@ -252,16 +248,16 @@ function Deployments({ workspaceId, project }: { workspaceId: string; project: V
           </tbody>
         </table>
       )}
-      {building.length > 0 && <p className="hint" role="status">Updating every few seconds while a build is running…</p>}
+      {building.length > 0 && <p className="hint" role="status">A version is being built. This list updates by itself every few seconds…</p>}
       {logs && (
         <>
-          <h3>Build log of {logs.id}</h3>
+          <h3><Term k="buildlog">Build log</Term> of {logs.id}</h3>
           {logs.lines.length === 0 ? (
-            <p className="hint">Vercel has no log lines for this deployment yet.</p>
+            <p className="hint">Vercel has not written any log lines for this version yet.</p>
           ) : (
             <pre className="note dv-output">{logs.lines.map((l) => l.text).join("\n")}</pre>
           )}
-          <button onClick={() => void showLogs(logs.id)}>Reload log</button>
+          <button onClick={() => void showLogs(logs.id)}>Reload the log</button>
         </>
       )}
     </>

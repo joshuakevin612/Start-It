@@ -22,7 +22,7 @@ export type Provider = {
   input_price: number | null;
   output_price: number | null;
 };
-export type ProviderView = Provider & { has_key: boolean };
+export type ProviderView = Provider & { has_key: boolean; has_backup: boolean; checked_at: number | null };
 export type StoredMessage = { role: "user" | "assistant"; content: string; model: string | null; context_path: string | null };
 export type ChatEvent =
   | { type: "fallback"; from: string; reason: string }
@@ -122,7 +122,7 @@ export const api = {
   ptyClose: (id: string) => invoke<void>("pty_close", { id }),
 
   providers: () => invoke<ProviderView[]>("provider_list"),
-  saveProvider: (provider: Provider, apiKey: string | null) => invoke<void>("provider_save", { provider, apiKey }),
+  saveProvider: (provider: Provider, apiKey: string | null) => invoke<string>("provider_save", { provider, apiKey }),
   deleteProvider: (id: string) => invoke<void>("provider_delete", { id }),
 
   chatHistory: (workspaceId: string) => invoke<StoredMessage[]>("chat_history", { workspaceId }),
@@ -145,6 +145,10 @@ export const api = {
   audit: () => invoke<AuditEvent[]>("audit_recent"),
   auditVerify: () => invoke<boolean>("audit_verify"),
   modelCalls: () => invoke<ModelCall[]>("model_calls"),
+  closeToTray: () => invoke<boolean>("close_to_tray_get"),
+  setCloseToTray: (on: boolean) => invoke<void>("close_to_tray_set", { on }),
+  hideWindow: () => invoke<void>("window_hide"),
+  quitApp: () => invoke<void>("app_quit"),
   emergencyStop: () => invoke<string>("emergency_stop"),
 
   agentsState: (workspaceId: string) => invoke<AgentsState>("agents_state", { workspaceId }),

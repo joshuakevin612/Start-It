@@ -143,9 +143,37 @@ export type Lead = {
   message: string;
   captured_at: number;
   external_id: string | null;
+  stage: LeadStage;
+  tags: string;
+};
+export type LeadStage = "new" | "contacted" | "interested" | "customer" | "not_interested";
+export type LeadEvent = { id: number; at: number; kind: "added" | "stage" | "note" | "draft"; text: string };
+export type LeadDraft = { reply_type: "interested" | "question" | "not_interested" | "none"; subject: string; body: string };
+
+export type Testimonial = {
+  id: number;
+  name: string;
+  role: string;
+  quote: string;
+  status: "pending" | "approved" | "rejected";
+  source: "form" | "manual";
+  created_at: number;
 };
 
 export const launchpadApi = {
+  testimonials: (ventureId: string) => invoke<Testimonial[]>("testimonials_list", { ventureId }),
+  addTestimonial: (ventureId: string, name: string, role: string, quote: string, consent: boolean) =>
+    invoke<void>("testimonials_add", { ventureId, name, role, quote, consent }),
+  setTestimonialStatus: (id: number, status: Testimonial["status"]) => invoke<void>("testimonials_set_status", { id, status }),
+  deleteTestimonial: (id: number) => invoke<void>("testimonials_delete", { id }),
+  syncTestimonials: (ventureId: string) => invoke<SyncReport>("testimonials_sync", { ventureId }),
+  addLead: (ventureId: string, email: string, name: string, note: string) => invoke<number>("crm_add", { ventureId, email, name, note }),
+  setLeadStage: (leadId: number, stage: LeadStage) => invoke<void>("crm_set_stage", { leadId, stage }),
+  setLeadTags: (leadId: number, tags: string) => invoke<void>("crm_set_tags", { leadId, tags }),
+  addLeadNote: (leadId: number, note: string) => invoke<void>("crm_add_note", { leadId, note }),
+  leadEvents: (leadId: number) => invoke<LeadEvent[]>("crm_events", { leadId }),
+  deleteLead: (leadId: number) => invoke<void>("crm_delete", { leadId }),
+  draftLeadEmail: (leadId: number, reply: string, requestId: string) => invoke<LeadDraft>("crm_draft", { leadId, reply, requestId }),
   cancel: (requestId: string) => invoke<void>("launchpad_cancel", { requestId }),
 
   ventures: () => invoke<Venture[]>("venture_list"),
@@ -205,8 +233,5 @@ export const launchpadApi = {
   leads: (ventureId: string) => invoke<Lead[]>("leads_list", { ventureId }),
   exportLeads: (ventureId: string) => invoke<string | null>("leads_export_csv", { ventureId }),
   syncLeads: (ventureId: string, deleteAfter: boolean) => invoke<SyncReport>("leads_sync", { ventureId, deleteAfter }),
-  blobTokenState: (ventureId: string) => invoke<boolean>("blob_token_state", { ventureId }),
-  blobTokenSave: (ventureId: string, token: string) => invoke<void>("blob_token_save", { ventureId, token }),
-  blobTokenDelete: (ventureId: string) => invoke<void>("blob_token_delete", { ventureId }),
   deployLanding: (ventureId: string, requestId: string) => invoke<DeployResult>("landing_deploy", { ventureId, requestId }),
 };

@@ -67,6 +67,65 @@ pub fn request(
     }
 }
 
+/// The full model list, for letting the user pick a model instead of typing its name.
+pub fn models_request(client: &reqwest::Client, p: &Provider, key: Option<&str>) -> reqwest::RequestBuilder {
+    let base = p.base_url.trim_end_matches('/');
+    let key = key.unwrap_or_default();
+    match p.kind {
+        Kind::Anthropic => client
+            .get(format!("{base}/v1/models?limit=100"))
+            .header("x-api-key", key)
+            .header("anthropic-version", "2023-06-01"),
+        Kind::Gemini => client.get(format!("{base}/models?pageSize=200")).header("x-goog-api-key", key),
+        Kind::Openai | Kind::OpenaiCompatible if key.is_empty() => client.get(format!("{base}/models")),
+        Kind::Openai | Kind::OpenaiCompatible => client.get(format!("{base}/models")).bearer_auth(key),
+    }
+}
+
+/// Model ids that can write text, from a models listing.
+pub fn parse_models(kind: Kind, body: &str) -> Vec<String> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(body) else { return Vec::new() };
+    let mut ids: Vec<String> = match kind {
+        Kind::Gemini => v["models"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|m| {
+                m["supportedGenerationMethods"].as_array().is_some_and(|g| g.iter().any(|x| x == "generateContent"))
+            })
+            .filter_map(|m| m["name"].as_str().map(|n| n.trim_start_matches("models/").to_string()))
+            .collect(),
+        _ => v["data"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|m| m["id"].as_str().map(str::to_string))
+            .collect(),
+    };
+    // Listings also include models that cannot chat (speech, images, embeddings).
+    const NOT_CHAT: &[&str] = &[
+        "embed", "tts", "whisper", "dall-e", "moderation", "transcribe", "image", "audio", "realtime", "aqa", "lyria", "banana",
+        "robotics", "computer-use", "deep-research", "antigravity", "customtools",
+    ];
+    ids.retain(|id| !NOT_CHAT.iter().any(|n| id.contains(n)));
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
+/// A free request that only succeeds with a valid key: list the models.
+pub fn check_request(client: &reqwest::Client, p: &Provider, key: &str) -> reqwest::RequestBuilder {
+    let base = p.base_url.trim_end_matches('/');
+    match p.kind {
+        Kind::Anthropic => client
+            .get(format!("{base}/v1/models?limit=1"))
+            .header("x-api-key", key)
+            .header("anthropic-version", "2023-06-01"),
+        Kind::Gemini => client.get(format!("{base}/models?pageSize=1")).header("x-goog-api-key", key),
+        Kind::Openai | Kind::OpenaiCompatible => client.get(format!("{base}/models")).bearer_auth(key),
+    }
+}
+
 pub fn error_message(body: &str) -> String {
     serde_json::from_str::<Value>(body)
         .ok()

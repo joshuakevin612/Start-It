@@ -106,10 +106,7 @@ fn request(scope: Scope, diff: &PreparedDiff) -> ChatRequest {
     let body = diff.text.replace("</diff>", "<\\/diff>");
     ChatRequest {
         system: SYSTEM.into(),
-        messages: vec![Message {
-            role: "user".into(),
-            content: format!("Review {}.{note}\n<diff>\n{body}\n</diff>", scope.describe()),
-        }],
+        messages: vec![Message { role: "user".into(), content: format!("Review {}.{note}\n<diff>\n{body}\n</diff>", scope.describe()) }],
         max_tokens: 4096,
     }
 }
@@ -138,8 +135,8 @@ struct RawFinding {
 /// Parse and check the model's reply. Anything off-schema is an error, not a guess.
 pub fn parse_reply(text: &str) -> Result<(String, Vec<Finding>)> {
     let value = gateway::extract_json(text)?;
-    let raw: RawReview = serde_json::from_value(value)
-        .map_err(|e| Error::Model(format!("the review reply did not match the expected format: {e}")))?;
+    let raw: RawReview =
+        serde_json::from_value(value).map_err(|e| Error::Model(format!("the review reply did not match the expected format: {e}")))?;
     let mut findings = Vec::new();
     for f in raw.findings.into_iter().take(MAX_FINDINGS) {
         let severity = f.severity.trim().to_lowercase();
@@ -205,26 +202,19 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Review> {
 
 pub fn list(db: &Db, workspace_id: &str, limit: u32) -> Result<Vec<Review>> {
     let conn = db.conn();
-    let mut stmt = conn.prepare(
-        "SELECT id,at,scope,head,model,summary,findings FROM reviews WHERE workspace_id=?1 ORDER BY id DESC LIMIT ?2",
-    )?;
+    let mut stmt =
+        conn.prepare("SELECT id,at,scope,head,model,summary,findings FROM reviews WHERE workspace_id=?1 ORDER BY id DESC LIMIT ?2")?;
     let rows = stmt.query_map(params![workspace_id, limit], row)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 pub fn get(db: &Db, workspace_id: &str, id: i64) -> Result<Review> {
-    list(db, workspace_id, 500)?
-        .into_iter()
-        .find(|r| r.id == id)
-        .ok_or_else(|| Error::Invalid("there is no such review".into()))
+    list(db, workspace_id, 500)?.into_iter().find(|r| r.id == id).ok_or_else(|| Error::Invalid("there is no such review".into()))
 }
 
 /// A Kanban card for one finding, assigned to the user.
 pub fn finding_task(review: &Review, index: usize) -> Result<NewCard> {
-    let f = review
-        .findings
-        .get(index)
-        .ok_or_else(|| Error::Invalid("there is no such finding".into()))?;
+    let f = review.findings.get(index).ok_or_else(|| Error::Invalid("there is no such finding".into()))?;
     let place = match f.line {
         Some(line) => format!("{}:{line}", f.file),
         None => f.file.clone(),

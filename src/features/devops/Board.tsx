@@ -1,4 +1,6 @@
 import { useState, type DragEvent, type FormEvent } from "react";
+import HowTo from "../../components/HowTo";
+import Term from "../../components/Term";
 import { api } from "../../ipc";
 import { devopsApi, type Card, type Column } from "../../ipc/devops";
 import { useStore } from "../../store";
@@ -53,14 +55,14 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
   };
 
   async function sendBack(card: Card) {
-    const notes = await ask(`What must change in task #${card.id}?`, { input: true, confirmLabel: "Send back" });
+    const notes = await ask(`What needs to change in task #${card.id}? Your note goes back to the agent.`, { input: true, confirmLabel: "Send back with this note" });
     if (notes) await act(() => api.taskReview(workspaceId, card.id, false, notes));
   }
 
   async function remove(card: Card) {
     const running = card.status === "doing" || card.status === "verifying";
-    const note = running && card.assignee ? ` ${card.assignee} may be working on it.` : "";
-    if ((await ask(`Delete task #${card.id} "${card.title}"?${note}`, { confirmLabel: "Delete" })) === null) return;
+    const note = running && card.assignee ? ` ${card.assignee} may be working on it right now.` : "";
+    if ((await ask(`Delete task #${card.id} "${card.title}"?${note} This cannot be undone.`, { confirmLabel: "Delete task" })) === null) return;
     await act(() => api.taskDelete(workspaceId, card.id));
   }
 
@@ -68,10 +70,20 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
   return (
     <>
       <h2>Board</h2>
+      <HowTo
+        id="board"
+        what="This is your to-do board. It shows the same tasks your AI team (the Squad) works on, in columns from “To do” to “Done”."
+        steps={[
+          "Click “Add this task” at the bottom and describe what needs doing. Leave “Given to” as user if it is for you.",
+          "Drag the task to Doing when you start and to Done when it is finished. The small arrow buttons on each task do the same.",
+          <>
+            Tasks given to an AI agent move on their own once their <Term k="verify">tests</Term> pass, and then wait for a review: you cannot drag those.
+          </>,
+        ]}
+      />
       <p className="hint">
-        The same tasks your Squad agents work on. Tasks assigned to you move freely between To do, Doing and Done. Agent
-        tasks reach Done only after StartIt runs the tests{data.verify_command ? ` (${data.verify_command})` : " (no test command is set yet; set one on the Tests page)"}{" "}
-        and the Critic or you approve.
+        Agent tasks reach Done only after StartIt runs the tests
+        {data.verify_command ? ` (${data.verify_command})` : " (no test command is set yet: set one on the Tests page)"} and the Critic or you approve.
       </p>
 
       <div className="dv-tiles">
@@ -85,9 +97,9 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
           <b>{m.done_last_7_days}</b>
           <span>Done in the last 7 days</span>
         </div>
-        <div className="dv-tile" title="Median time from creation to done, over finished tasks that recorded when they were created">
+        <div className="dv-tile" title="The middle value of how long finished tasks took from being created to being done">
           <b>{m.median_cycle_ms === null ? "–" : formatDuration(m.median_cycle_ms)}</b>
-          <span>{m.median_cycle_ms === null ? "Cycle time: not enough data" : `Median cycle time (${m.cycle_samples} task${m.cycle_samples === 1 ? "" : "s"})`}</span>
+          <span>{m.median_cycle_ms === null ? "Typical time to finish a task: not enough finished tasks yet" : `Typical time to finish a task (from ${m.cycle_samples} task${m.cycle_samples === 1 ? "" : "s"})`}</span>
         </div>
       </div>
 
@@ -108,7 +120,7 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
               <header title={col.hint}>
                 {col.label} <span className="hint">{cards.length}</span>
               </header>
-              {cards.length === 0 && <p className="hint dv-empty">Nothing here</p>}
+              {cards.length === 0 && <p className="hint dv-empty">{data.cards.length === 0 ? "No tasks yet" : "Nothing here"}</p>}
               {cards.map((card) => (
                 <article
                   key={card.id}
@@ -135,18 +147,18 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
                   {card.note && <pre className="note">{card.note}</pre>}
                   <div className="dv-actions">
                     {card.moves.map((to) => (
-                      <button key={to} title={`Move to ${to}`} onClick={() => void move(card, to)}>
+                      <button key={to} title={`Move this task to ${COLUMNS.find((c) => c.id === to)?.label}`} onClick={() => void move(card, to)}>
                         → {COLUMNS.find((c) => c.id === to)?.label}
                       </button>
                     ))}
-                    {card.editable && <button onClick={() => setEditing(card)}>Edit</button>}
+                    {card.editable && <button onClick={() => setEditing(card)}>Edit task</button>}
                     {card.reviewable && (
                       <>
-                        <button onClick={() => void act(() => api.taskReview(workspaceId, card.id, true, "")).then((ok) => ok && say(`Task #${card.id} approved`))}>Approve</button>
+                        <button onClick={() => void act(() => api.taskReview(workspaceId, card.id, true, "")).then((ok) => ok && say(`Task #${card.id} approved`))}>Approve the work</button>
                         <button onClick={() => void sendBack(card)}>Send back</button>
                       </>
                     )}
-                    <button onClick={() => void remove(card)}>Delete</button>
+                    <button onClick={() => void remove(card)}>Delete task</button>
                   </div>
                 </article>
               ))}
@@ -157,19 +169,20 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
 
       {editing && <EditCard key={editing.id} card={editing} agents={agents} close={() => setEditing(null)} save={(change) => act(() => devopsApi.editCard(workspaceId, editing.id, change)).then((ok) => ok && setEditing(null))} />}
 
+      {data.cards.length === 0 && <p className="hint">The board is empty. Fill in the form below and click “Add this task” to create the first one.</p>}
       <h2>New task</h2>
       <form className="agent-form" onSubmit={create}>
         <label>
-          Title
+          What needs doing
           <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
         </label>
         <label>
-          Detail
+          More detail (optional)
           <input value={form.detail} onChange={(e) => setForm({ ...form, detail: e.target.value })} />
         </label>
         <label>
-          Assigned to
-          <input list="dv-assignees" value={form.assignee} onChange={(e) => setForm({ ...form, assignee: e.target.value })} placeholder="user, an agent name, or empty for any agent" />
+          Given to
+          <input list="dv-assignees" value={form.assignee} onChange={(e) => setForm({ ...form, assignee: e.target.value })} placeholder="user (you), a helper's name, or empty for any helper" />
         </label>
         <label>
           Priority
@@ -180,11 +193,11 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
           </select>
         </label>
         <label>
-          Files it may edit
+          Files an agent may edit (optional)
           <input value={form.paths} onChange={(e) => setForm({ ...form, paths: e.target.value })} placeholder="src/a.ts, docs" />
         </label>
         <label>
-          After tasks
+          Start after task numbers (optional)
           <input value={form.after} onChange={(e) => setForm({ ...form, after: e.target.value })} placeholder="1, 2" />
         </label>
         <datalist id="dv-assignees">
@@ -194,15 +207,15 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
           ))}
         </datalist>
         <button className="primary" disabled={!form.title.trim()}>
-          Add task
+          Add this task
         </button>
       </form>
 
       <div className="dv-two">
         <div>
-          <h2>Project activity</h2>
+          <h2>What happened on the board</h2>
           {data.activity.length === 0 ? (
-            <p className="hint">No task activity recorded yet.</p>
+            <p className="hint">Nothing has happened on the board yet.</p>
           ) : (
             <ul className="dv-list">
               {data.activity.map((e) => (
@@ -215,9 +228,9 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
           )}
         </div>
         <div>
-          <h2>Recent commits</h2>
+          <h2>Recently saved versions</h2>
           {data.commits.length === 0 ? (
-            <p className="hint">No commits yet.</p>
+            <p className="hint">No version of your project has been saved yet. You can save one on the Git page.</p>
           ) : (
             <ul className="dv-list">
               {data.commits.map((c) => (
@@ -245,7 +258,7 @@ function EditCard({ card, agents, close, save }: { card: Card; agents: string[];
     >
       <b>Edit task #{card.id}</b>
       <label>
-        Title
+        What needs doing
         <input autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
       </label>
       <label>
@@ -253,7 +266,7 @@ function EditCard({ card, agents, close, save }: { card: Card; agents: string[];
         <input value={f.detail} onChange={(e) => setF({ ...f, detail: e.target.value })} />
       </label>
       <label>
-        Assigned to
+        Given to
         <input list="dv-edit-assignees" value={f.assignee} onChange={(e) => setF({ ...f, assignee: e.target.value })} />
         <datalist id="dv-edit-assignees">
           <option value="user" />
@@ -271,7 +284,7 @@ function EditCard({ card, agents, close, save }: { card: Card; agents: string[];
         </select>
       </label>
       <button className="primary" disabled={!f.title.trim()}>
-        Save
+        Save changes
       </button>
       <button type="button" onClick={close}>
         Cancel

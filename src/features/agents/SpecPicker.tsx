@@ -6,7 +6,7 @@ export default function SpecPicker({ spec, onChange }: { spec: AgentSpec; onChan
   return (
     <>
       <label>
-        Agent CLI
+        AI helper
         <select
           value={preset?.label ?? "Custom"}
           onChange={(e) => onChange(PRESETS.find((p) => p.label === e.target.value)!.spec)}
@@ -17,12 +17,12 @@ export default function SpecPicker({ spec, onChange }: { spec: AgentSpec; onChan
         </select>
       </label>
       <label>
-        Command
+        Program to start (its command)
         <input value={spec.command} onChange={(e) => onChange({ ...spec, command: e.target.value })} />
       </label>
       {spec.prompt_flag === null && (
         <label>
-          Text shown when ready (optional)
+          Words that show it is ready (optional)
           <input value={spec.ready_text} onChange={(e) => onChange({ ...spec, ready_text: e.target.value })} />
         </label>
       )}

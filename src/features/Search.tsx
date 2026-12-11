@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from "react";
+import HowTo from "../components/HowTo";
+import { NeedFolder } from "../components/EmptyState";
 import { api, type Hit } from "../ipc";
 import { useStore } from "../store";
 
@@ -21,6 +23,24 @@ export default function Search() {
     }
   }
 
+  const help = (
+    <HowTo
+      id="search"
+      what="Finds a word or phrase inside every file of your project."
+      steps={["Type what you are looking for in the box.", "Press Enter.", "Click any result to open that file at the right line."]}
+    />
+  );
+  if (!workspace)
+    return (
+      <>
+        <header className="panel-header">Search</header>
+        <div className="panel-body">
+          {help}
+          <NeedFolder what="There is nothing to search yet." pad />
+        </div>
+      </>
+    );
+
   return (
     <>
       <header className="panel-header">Search</header>
@@ -30,14 +50,16 @@ export default function Search() {
           value={query}
           disabled={!workspace}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={workspace ? "Find in files, then Enter" : "Open a folder first"}
+          placeholder="Type a word, then press Enter"
         />
       </form>
       <div className="panel-body">
+        {help}
         {busy && <p className="hint pad">Searching…</p>}
         {!busy && hits && (
-          <p className="hint pad">{hits.length === 500 ? "First 500 matches" : `${hits.length} matches`}</p>
+          <p className="hint pad">{hits.length === 500 ? "Showing the first 500 matches. Type more of the word to narrow it down." : `${hits.length} match${hits.length === 1 ? "" : "es"}`}</p>
         )}
+        {!busy && hits && hits.length === 0 && <p className="hint pad">Nothing found. Try a shorter word or a different spelling.</p>}
         {hits?.map((h, i) => (
           <button key={i} className="hit" onClick={() => void openFile(h.path, h.line)}>
             <span className="hit-path">

@@ -295,13 +295,17 @@ pub async fn vercel_connect(app: S<'_>, token: String, team: String) -> Result<A
     let account = logged(&app, "vercel.connect", "token check", client.user().await)?;
     vercel::save_token(&token)?;
     app.db.set_setting("vercel.team", team.trim())?;
+    crate::keys::mark_checked(&app.db, vercel::KEYCHAIN_ID)?;
     audit::record(&app.db, &Actor::User, "vercel.token_saved", &account.username, "ok")?;
+    audit::record(&app.db, &Actor::User, "key.save", "Vercel", "ok")?;
     Ok(account)
 }
 
 #[tauri::command(async)]
 pub fn vercel_disconnect(app: S) -> Result<()> {
-    logged(&app, "vercel.disconnect", "token", vercel::delete_token())
+    let removed = vercel::delete_token().and_then(|_| vercel::delete_backup());
+    audit::record(&app.db, &Actor::User, "key.remove", "Vercel", if removed.is_ok() { "ok" } else { "failed" })?;
+    logged(&app, "vercel.disconnect", "token", removed)
 }
 
 #[tauri::command(async)]
@@ -464,13 +468,17 @@ pub async fn linkedin_connect(app: S<'_>, token: String) -> Result<String> {
     let client = LinkedIn::new(linkedin::API, &token)?;
     let profile = logged(&app, "linkedin.connect", "token check", client.profile().await)?;
     linkedin::save_token(&token)?;
+    crate::keys::mark_checked(&app.db, linkedin::KEYCHAIN_ID)?;
     audit::record(&app.db, &Actor::User, "linkedin.token_saved", "member", "ok")?;
+    audit::record(&app.db, &Actor::User, "key.save", "LinkedIn", "ok")?;
     Ok(profile.name.unwrap_or_else(|| "LinkedIn member".into()))
 }
 
 #[tauri::command(async)]
 pub fn linkedin_disconnect(app: S) -> Result<()> {
-    logged(&app, "linkedin.disconnect", "token", linkedin::delete_token())
+    let removed = linkedin::delete_token().and_then(|_| linkedin::delete_backup());
+    audit::record(&app.db, &Actor::User, "key.remove", "LinkedIn", if removed.is_ok() { "ok" } else { "failed" })?;
+    logged(&app, "linkedin.disconnect", "token", removed)
 }
 
 /// Approved posts that were scheduled for now or earlier, while the app is open.

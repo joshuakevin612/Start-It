@@ -50,10 +50,8 @@ async fn read_request(sock: &mut tokio::net::TcpStream) -> Option<Req> {
     let mut lines = head.split("\r\n");
     let mut first = lines.next()?.split(' ');
     let (method, path) = (first.next()?.to_string(), first.next()?.to_string());
-    let headers: HashMap<String, String> = lines
-        .filter_map(|l| l.split_once(':'))
-        .map(|(k, v)| (k.trim().to_lowercase(), v.trim().to_string()))
-        .collect();
+    let headers: HashMap<String, String> =
+        lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_lowercase(), v.trim().to_string())).collect();
     let want: usize = headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
     let mut body = buf[head_end + 4..].to_vec();
     while body.len() < want {
@@ -74,10 +72,14 @@ pub async fn serve(handler: impl Fn(&Req) -> Resp + Send + Sync + 'static) -> (S
     let (log, handler) = (seen.clone(), Arc::new(handler));
     tokio::spawn(async move {
         loop {
-            let Ok((mut sock, _)) = listener.accept().await else { return };
+            let Ok((mut sock, _)) = listener.accept().await else {
+                return;
+            };
             let (log, handler) = (log.clone(), handler.clone());
             tokio::spawn(async move {
-                let Some(req) = read_request(&mut sock).await else { return };
+                let Some(req) = read_request(&mut sock).await else {
+                    return;
+                };
                 let resp = handler(&req);
                 log.lock().unwrap().push(req);
                 let mut out = format!("HTTP/1.1 {} X\r\ncontent-length: {}\r\nconnection: close\r\n", resp.status, resp.body.len());
@@ -100,12 +102,8 @@ pub async fn mock_model(db: &Db, reply: &str) -> Arc<Mutex<Vec<Req>>> {
     let sse = format!(
         "data: {{\"choices\":[{{\"delta\":{{\"content\":{text}}}}}]}}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"stop\"}}],\"usage\":{{\"prompt_tokens\":3,\"completion_tokens\":1}}}}\n\ndata: [DONE]\n\n"
     );
-    let (url, seen) = serve(move |_| Resp {
-        status: 200,
-        headers: vec![("content-type".into(), "text/event-stream".into())],
-        body: sse.clone(),
-    })
-    .await;
+    let (url, seen) =
+        serve(move |_| Resp { status: 200, headers: vec![("content-type".into(), "text/event-stream".into())], body: sse.clone() }).await;
     gateway::save_provider(
         db,
         &Provider {

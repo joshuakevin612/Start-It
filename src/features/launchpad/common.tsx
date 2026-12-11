@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { api } from "../../ipc";
 import { launchpadApi, type StaleItem } from "../../ipc/launchpad";
 import { useStore } from "../../store";
+import KeysLink from "../KeysLink";
 import { staleMessage } from "./lib";
 
 /** Runs one cancellable backend request at a time and reports errors (a user cancel is not an error). */
@@ -36,17 +37,24 @@ export function useJob() {
   return { busy: active !== null, run, cancel };
 }
 
-/** True when at least one model provider is enabled. null while loading. */
+/** True when at least one AI account is ready to use (turned on, and holding a key unless it runs on this computer). null while loading. */
 export function useHasProvider(): boolean | null {
   const [has, setHas] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
-    api.providers().then(
-      (list) => live && setHas(list.some((p) => p.enabled)),
-      () => live && setHas(null),
-    );
+    const load = () =>
+      api.providers().then(
+        (list) => live && setHas(list.some((p) => p.enabled && (p.has_key || p.kind === "openai_compatible"))),
+        () => live && setHas(null),
+      );
+    load();
+    // Keys are added on another page, so look again when the window is used and every few seconds.
+    const timer = window.setInterval(load, 4000);
+    window.addEventListener("focus", load);
     return () => {
       live = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", load);
     };
   }, []);
   return has;
@@ -56,9 +64,9 @@ export function ProviderNotice() {
   const has = useHasProvider();
   if (has !== false) return null;
   return (
-    <p className="lp-notice warn">
-      No model provider is set up. Add one in Settings (Forge mode) before using the buttons that write with a model.
-    </p>
+    <div className="lp-notice warn">
+      <KeysLink what="An AI key">No AI key is added yet. Add one before using the buttons that write with AI.</KeysLink>
+    </div>
   );
 }
 

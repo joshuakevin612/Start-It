@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Phases 1–4 are built (Foundation, Agent IDE, Developer operations, Launchpad core). Open gaps and untested parts are listed in `PROJECT_CONTEXT.md` §0. Next is Phase 5.
+Phases 1–4 are built (Foundation, Agent IDE, Developer operations, Launchpad core). Open gaps and untested parts are listed in `PROJECT_CONTEXT.md` §0. Phase 5 has started (CRM on the Leads page, Testimonials); still to do: Prospector, Signal, social publishing, Raise Room, analytics, team.
 
 ## Commands
 
@@ -47,7 +47,7 @@ node tests/e2e/phase34.mjs
 - `crates/startit-cli`: the program agents and git hooks run. Logic is in `startit-core::cli`; it opens the same SQLite file as the app.
 - Phase 2 core modules: `bays`, `squad` (tasks and verification), `relay`, `claims`, `approvals`, `schedule`, `gatekeeper`, `hooks`.
 - `crates/startit-devops` (Phase 3): `kanban`, `dashboard`, `testing`, `review`, `vercel` (REST client, also used by Launchpad), `shiplog`, `linkedin`. IPC in `src-tauri/src/devops.rs`.
-- `crates/startit-launchpad` (Phase 4): `venture` (versioned founder brief + staleness), `spark`, `war_room`, `cofounder`, `moodboard`, `landing` + `render` (static site + `api/lead.js`), `blob`, `leads`. IPC in `src-tauri/src/launchpad.rs`.
+- `crates/startit-launchpad` (Phase 4): `venture` (versioned founder brief + staleness), `spark`, `war_room`, `cofounder`, `moodboard`, `landing` + `render` (static site + `api/lead.js`), `blob`, `leads`, `crm`, `testimonials` (Phase 5). IPC in `src-tauri/src/launchpad.rs`.
 - Each area registers its own Tauri state in `setup()` and its part of the emergency stop in `stop_all()`.
 - `src`: React UI. The IPC layer (`ipc.ts`, `ipc/devops.ts`, `ipc/launchpad.ts`) is the only place that calls the backend; `store.ts` (zustand) holds editor state. Pages live in `src/features/devops` and `src/features/launchpad`; the rail switches between Forge and Launchpad.
 - Model features use `gateway::complete` + `gateway::extract_json` and validate replies with serde before saving anything.
@@ -118,6 +118,8 @@ Foundation first. Phases:
 7. Advanced: cross-project memory, self-improving workflows, research engine, financial intelligence, local models.
 
 ## Non-negotiable rules from the spec
+
+- **Made for a non-technical owner.** Every screen must be understandable without technical knowledge: plain words (no jargon such as "IPC", "PTY", "token scope" without explanation), and clear step-by-step directions wherever the user can do something ("what this is, what to do next, where to get what you need"). Empty states say exactly what to do. Every key or account the app needs is entered in one place, the Keys page, with directions for getting it.
 
 - Build working functionality, not mock UIs. Every button does what it says.
 - No fabricated metrics, demo data, or placeholder success messages. Dashboards show real data only.

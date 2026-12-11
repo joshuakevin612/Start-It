@@ -90,8 +90,8 @@ export const useStore = create<State>((set, get) => {
       await get().refresh();
     } catch (e) {
       if (!String(e).includes("changed on disk")) return get().fail(e);
-      const choice = await get().ask(`${tab.path} changed on disk. Overwrite it with your version?`, {
-        confirmLabel: "Overwrite",
+      const choice = await get().ask(`"${tab.path}" was changed by another program since you opened it. Replace that newer version with yours?`, {
+        confirmLabel: "Replace with my version",
       });
       if (choice === null) return;
       try {
@@ -143,7 +143,7 @@ export const useStore = create<State>((set, get) => {
 
     openFolder: async () => {
       if (get().tabs.some(isDirty)) {
-        const go = await get().ask("Discard unsaved changes and open another folder?", { confirmLabel: "Discard" });
+        const go = await get().ask("Some files have changes you have not saved. Open another folder and lose those changes?", { confirmLabel: "Lose changes and open" });
         if (go === null) return;
       }
       const picked = await api.pickWorkspace().catch((e) => (get().fail(e), null));
@@ -182,7 +182,7 @@ export const useStore = create<State>((set, get) => {
           kind: "diff",
           key: `diff:${staged}:${path}`,
           path,
-          title: `${path} (${staged ? "staged" : "changes"})`,
+          title: `${path} (${staged ? "ready to save" : "changed"})`,
           ...diff,
         });
       } catch (e) {
@@ -195,7 +195,7 @@ export const useStore = create<State>((set, get) => {
       if (!workspace) return;
       const open = tabs.find((t) => t.key === `file:${path}`);
       if (open && isDirty(open)) {
-        get().fail("Save or discard your changes to this file before reviewing an edit to it.");
+        get().fail("Save this file first, then ask the Assistant again. Its suggestion would otherwise replace your unsaved changes.");
         return;
       }
       try {
@@ -205,7 +205,7 @@ export const useStore = create<State>((set, get) => {
           kind: "diff",
           key: `proposal:${path}`,
           path,
-          title: `${path} (proposed)`,
+          title: `${path} (suggested by the Assistant)`,
           original: file.content,
           modified: matchEol(code, file.content),
           proposal: { expected: file.hash, workspaceId: workspace.id },
@@ -224,7 +224,7 @@ export const useStore = create<State>((set, get) => {
         drop(key);
         await get().refresh();
         await get().openFile(tab.path);
-        get().say(`Applied edit to ${tab.path}`);
+        get().say(`Changed ${tab.path} as suggested`);
       } catch (e) {
         get().fail(e);
       }
@@ -242,7 +242,7 @@ export const useStore = create<State>((set, get) => {
     close: async (key) => {
       const tab = get().tabs.find((t) => t.key === key);
       if (tab && isDirty(tab)) {
-        const go = await get().ask(`Close ${tab.path} without saving?`, { confirmLabel: "Discard changes" });
+        const go = await get().ask(`"${tab.path}" has changes you have not saved. Close it and lose them?`, { confirmLabel: "Close without saving" });
         if (go === null) return;
       }
       drop(key);

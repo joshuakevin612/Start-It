@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { launchpadApi, type CofounderMessage, type Venture } from "../../ipc/launchpad";
+import HowTo from "../../components/HowTo";
 import { useStore } from "../../store";
 import { ProviderNotice } from "./common";
 
@@ -33,10 +34,10 @@ export default function Cofounder({ venture }: { venture: Venture }) {
       await launchpadApi.cofounderSend(id, rid, text, (e) => {
         if (e.type === "delta") update((p) => ({ reply: p.reply + e.text }));
         else if (e.type === "start") update(() => ({ model: e.model }));
-        else if (e.type === "fallback") update((p) => ({ notes: [...p.notes, `${e.from} failed (${e.reason})`] }));
+        else if (e.type === "fallback") update((p) => ({ notes: [...p.notes, `${e.from} did not answer (${e.reason})`] }));
         else {
-          const tokens = e.input_tokens != null ? `${e.input_tokens} in / ${e.output_tokens ?? "?"} out tokens` : "";
-          setFootnote([tokens, e.truncated ? "reply was cut off at the length limit" : ""].filter(Boolean).join(" · "));
+          const tokens = e.input_tokens != null ? `AI usage: ${e.input_tokens} in, ${e.output_tokens ?? "?"} out (small pieces of words)` : "";
+          setFootnote([tokens, e.truncated ? "the reply was cut off because it got too long. Ask it to continue." : ""].filter(Boolean).join(" · "));
         }
       });
       setMessages(await launchpadApi.cofounderHistory(id));
@@ -49,7 +50,7 @@ export default function Cofounder({ venture }: { venture: Venture }) {
   }
 
   async function clear() {
-    if ((await ask(`Delete the Cofounder conversation for ${venture.name}?`, { confirmLabel: "Delete" })) === null) return;
+    if ((await ask(`Delete the whole Cofounder conversation for "${venture.name}"? It cannot be brought back.`, { confirmLabel: "Delete conversation" })) === null) return;
     await launchpadApi.cofounderClear(id).then(() => setMessages([]), fail);
   }
 
@@ -58,15 +59,21 @@ export default function Cofounder({ venture }: { venture: Venture }) {
       <div className="lp-section-head">
         <h2>Cofounder</h2>
         <button disabled={!messages.length || !!pending} onClick={() => void clear()}>
-          Clear conversation
+          Delete conversation
         </button>
       </div>
-      <p className="hint">
-        The Cofounder is given your latest brief, the latest War Room result (and whether it is out of date), your landing page status and your real lead count. It should say so when something is not known.
-      </p>
+      <HowTo
+        id="cofounder"
+        what="A chat with an AI business partner. Before it answers, it is shown your brief, your latest War Room result, whether your landing page exists and how many real leads you have, so its advice is about your idea, not generic."
+        steps={[
+          "Type a question in the box at the bottom, for example “What should I charge?” or “Write a cold email to a plumber”.",
+          "Press Enter to send. Shift+Enter starts a new line.",
+          "It says so when it does not know something. Treat its answers as advice to think about, not facts.",
+        ]}
+      />
       <ProviderNotice />
       <div className="lp-messages chat">
-        {!messages.length && !pending && <p className="hint">Ask about strategy, a pivot, your copy or a cold email.</p>}
+        {!messages.length && !pending && <p className="hint">No messages yet. Ask about strategy, a change of direction, your page text or a cold email.</p>}
         {messages.map((m, i) => (
           <div key={i} className={`message ${m.role}`}>
             <small>{m.role === "user" ? "You" : (m.model ?? "Cofounder")}</small>
@@ -80,10 +87,10 @@ export default function Cofounder({ venture }: { venture: Venture }) {
               <p>{pending.question}</p>
             </div>
             <div className="message assistant">
-              <small>{pending.model || "Waiting for a model…"}</small>
+              <small>{pending.model || "Waiting for the AI…"}</small>
               {pending.notes.map((n) => (
                 <p className="warn" key={n}>
-                  {n}; trying the next provider.
+                  {n}; trying your next AI account.
                 </p>
               ))}
               <p>{pending.reply}</p>
@@ -97,7 +104,7 @@ export default function Cofounder({ venture }: { venture: Venture }) {
         <textarea
           rows={3}
           value={draft}
-          placeholder="Message. Enter sends, Shift+Enter adds a line."
+          placeholder="Ask a question, then press Enter"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -107,10 +114,10 @@ export default function Cofounder({ venture }: { venture: Venture }) {
           }}
         />
         {pending ? (
-          <button onClick={() => void launchpadApi.cancel(pending.id)}>Stop</button>
+          <button onClick={() => void launchpadApi.cancel(pending.id)}>Stop the answer</button>
         ) : (
           <button className="primary" disabled={!draft.trim()} onClick={() => void send()}>
-            Send
+            Send question
           </button>
         )}
       </div>

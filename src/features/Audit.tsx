@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import HowTo from "../components/HowTo";
+import Term from "../components/Term";
 import { api, type AuditEvent } from "../ipc";
 import { useStore } from "../store";
 
@@ -16,18 +18,28 @@ export default function Audit() {
   return (
     <div className="page">
       <h2>Audit log</h2>
+      <HowTo
+        id="audit"
+        what={<>A permanent record of everything StartIt and your AI helpers did: files changed, commands run, things published. It is there so you can always check what happened.</>}
+        steps={[
+          "Read down the list: the newest action is first.",
+          "“Who” is you or an AI helper. “Result” says whether it worked.",
+          <>Look at the line below the title: it checks the record has not been tampered with (a <Term k="hashchain">chain check</Term>).</>,
+        ]}
+      />
       <p className={intact === false ? "warn" : "hint"}>
-        {intact === null ? "Checking…" : intact ? "Hash chain is intact." : "Hash chain is broken: the log was altered."}{" "}
-        Showing the latest {events.length} actions. <button onClick={load}>Refresh</button>
+        {intact === null ? "Checking…" : intact ? "Record check passed: no entry has been changed or removed." : "Record check FAILED: the log was altered after it was written."}{" "}
+        Showing the latest {events.length} actions. <button onClick={load}>Check again</button>
       </p>
+      {events.length === 0 && <p className="hint">Nothing has been recorded yet. Actions appear here as soon as you or an agent does something.</p>}
       <table>
         <thead>
           <tr>
             <th>Time</th>
-            <th>Actor</th>
-            <th>Action</th>
-            <th>Target</th>
-            <th>Outcome</th>
+            <th>Who</th>
+            <th>What</th>
+            <th>On what</th>
+            <th>Result</th>
           </tr>
         </thead>
         <tbody>

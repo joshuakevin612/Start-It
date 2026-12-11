@@ -133,10 +133,7 @@ pub fn list(db: &Db, workspace_id: &str) -> Result<Vec<Card>> {
 }
 
 fn card(db: &Db, workspace_id: &str, id: i64) -> Result<Card> {
-    list(db, workspace_id)?
-        .into_iter()
-        .find(|c| c.id == id)
-        .ok_or_else(|| Error::Invalid(format!("there is no task #{id}")))
+    list(db, workspace_id)?.into_iter().find(|c| c.id == id).ok_or_else(|| Error::Invalid(format!("there is no task #{id}")))
 }
 
 fn check_priority(priority: i64) -> Result<()> {
@@ -239,16 +236,10 @@ pub fn median(values: &mut [i64]) -> Option<i64> {
 }
 
 pub fn metrics(cards: &[Card], now: i64) -> Metrics {
-    let counts = COLUMNS
-        .iter()
-        .map(|col| (col.to_string(), cards.iter().filter(|c| c.status == *col).count() as i64))
-        .collect();
+    let counts = COLUMNS.iter().map(|col| (col.to_string(), cards.iter().filter(|c| c.status == *col).count() as i64)).collect();
     let done: Vec<&Card> = cards.iter().filter(|c| c.status == "done").collect();
-    let mut cycles: Vec<i64> = done
-        .iter()
-        .filter(|c| c.created_at > 0 && c.updated_at >= c.created_at)
-        .map(|c| c.updated_at - c.created_at)
-        .collect();
+    let mut cycles: Vec<i64> =
+        done.iter().filter(|c| c.created_at > 0 && c.updated_at >= c.created_at).map(|c| c.updated_at - c.created_at).collect();
     Metrics {
         counts,
         done_last_7_days: done.iter().filter(|c| c.updated_at >= now - 7 * crate::DAY_MS).count() as i64,

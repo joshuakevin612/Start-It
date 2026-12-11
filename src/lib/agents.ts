@@ -23,3 +23,12 @@ export function parseTaskIds(text: string): number[] {
     return id;
   });
 }
+
+/** Plain names for task states. */
+export const STATUS_LABEL: Record<string, string> = {
+  todo: "To do",
+  doing: "Doing",
+  verifying: "Tests running",
+  review: "Waiting for review",
+  done: "Done",
+};

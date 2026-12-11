@@ -1,7 +1,9 @@
 mod agents;
 mod commands;
 mod devops;
+mod keys;
 mod launchpad;
+mod tray;
 
 use startit_core::{db::Db, pty::PtyManager};
 use std::collections::HashMap;
@@ -19,6 +21,8 @@ pub struct App {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // Used from Rust only (keys::open_help_link, which checks the address); the page is not given its permissions.
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -32,9 +36,14 @@ pub fn run() {
             agents::start_engine(app.handle().clone());
             devops::setup(app.handle())?;
             launchpad::setup(app.handle())?;
+            tray::setup(app.handle())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            tray::close_to_tray_get,
+            tray::close_to_tray_set,
+            tray::window_hide,
+            tray::app_quit,
             commands::workspace_pick,
             commands::workspace_last,
             commands::fs_list,
@@ -122,9 +131,14 @@ pub fn run() {
             devops::linkedin_disconnect,
             // Phase 4 commands (launchpad.rs) go below this line.
             launchpad::launchpad_cancel,
-            launchpad::blob_token_state,
-            launchpad::blob_token_save,
-            launchpad::blob_token_delete,
+            keys::open_help_link,
+            keys::provider_models,
+            keys::keys_status,
+            keys::blob_key_status,
+            keys::blob_token_save,
+            keys::blob_token_delete,
+            keys::key_backup_save,
+            keys::key_backup_remove,
             launchpad::landing_deploy,
             launchpad::leads_sync,
             launchpad::venture_list,
@@ -159,6 +173,18 @@ pub fn run() {
             launchpad::landing_restore,
             launchpad::landing_preview,
             launchpad::landing_files,
+            launchpad::crm_add,
+            launchpad::crm_set_stage,
+            launchpad::crm_set_tags,
+            launchpad::crm_add_note,
+            launchpad::crm_events,
+            launchpad::crm_delete,
+            launchpad::crm_draft,
+            launchpad::testimonials_list,
+            launchpad::testimonials_add,
+            launchpad::testimonials_set_status,
+            launchpad::testimonials_delete,
+            launchpad::testimonials_sync,
             launchpad::leads_list,
             launchpad::leads_export_csv,
         ])

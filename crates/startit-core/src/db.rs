@@ -107,6 +107,20 @@ CREATE TABLE leads (
   name TEXT NOT NULL, message TEXT NOT NULL, captured_at INTEGER NOT NULL,
   external_id TEXT UNIQUE, raw TEXT NOT NULL);
 "#,
+    // CRM: pipeline stage, tags and an activity history per lead.
+    "ALTER TABLE leads ADD COLUMN stage TEXT NOT NULL DEFAULT 'new';
+     ALTER TABLE leads ADD COLUMN tags TEXT NOT NULL DEFAULT '';
+     CREATE TABLE lead_events (
+       id INTEGER PRIMARY KEY, lead_id INTEGER NOT NULL, at INTEGER NOT NULL,
+       kind TEXT NOT NULL, text TEXT NOT NULL);
+     CREATE INDEX lead_events_lead ON lead_events(lead_id);",
+    // Sign-up files already dealt with (deleted or merged), so a later sync does not bring them back.
+    "CREATE TABLE handled_signups (external_id TEXT PRIMARY KEY, venture_id TEXT NOT NULL);",
+    // Testimonials: only 'approved' ones are ever put on the published page.
+    "CREATE TABLE testimonials (
+       id INTEGER PRIMARY KEY, venture_id TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL,
+       quote TEXT NOT NULL, status TEXT NOT NULL, source TEXT NOT NULL, created_at INTEGER NOT NULL,
+       external_id TEXT UNIQUE);",
 ];
 
 pub fn now_ms() -> i64 {

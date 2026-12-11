@@ -6,12 +6,13 @@ use serde::Serialize;
 use startit_core::gate::Actor;
 use startit_core::gateway::{self, Event};
 use startit_core::{audit, secrets, Error, Result};
+use startit_launchpad::blob;
 use startit_launchpad::landing::{self, Content, LandingPage, Revision};
 use startit_launchpad::moodboard::{self, Analysis, Profile};
 use startit_launchpad::spark::{self, Answered, TopicStatus, Turn};
 use startit_launchpad::venture::{self, Brief, BriefVersion, FieldChange, StaleItem, Venture};
 use startit_launchpad::war_room::{self, Progress, Report};
-use startit_launchpad::{cofounder, leads};
+use startit_launchpad::{cofounder, crm, leads, testimonials};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use tauri::ipc::Channel;
@@ -360,35 +361,90 @@ pub async fn leads_export_csv(handle: AppHandle, app: S<'_>, venture_id: String)
     log(&app, "leads.export_csv", &venture_id, written).map(Some)
 }
 
+// ---------- CRM ----------
+
+#[tauri::command(async)]
+pub fn crm_add(app: S, venture_id: String, email: String, name: String, note: String) -> Result<i64> {
+    let result = crm::add(&app.db, &venture_id, &email, &name, &note);
+    log(&app, "crm.add", &venture_id, result)
+}
+
+#[tauri::command(async)]
+pub fn crm_set_stage(app: S, lead_id: i64, stage: String) -> Result<()> {
+    log(&app, "crm.set_stage", &lead_id.to_string(), crm::set_stage(&app.db, lead_id, &stage))
+}
+
+#[tauri::command(async)]
+pub fn crm_set_tags(app: S, lead_id: i64, tags: String) -> Result<()> {
+    log(&app, "crm.set_tags", &lead_id.to_string(), crm::set_tags(&app.db, lead_id, &tags))
+}
+
+#[tauri::command(async)]
+pub fn crm_add_note(app: S, lead_id: i64, note: String) -> Result<()> {
+    log(&app, "crm.add_note", &lead_id.to_string(), crm::add_note(&app.db, lead_id, &note))
+}
+
+#[tauri::command(async)]
+pub fn crm_events(app: S, lead_id: i64) -> Result<Vec<crm::LeadEvent>> {
+    crm::events(&app.db, lead_id)
+}
+
+/// Destructive: the UI asks for confirmation first.
+#[tauri::command(async)]
+pub fn crm_delete(app: S, lead_id: i64) -> Result<()> {
+    log(&app, "crm.delete", &lead_id.to_string(), crm::delete(&app.db, lead_id))
+}
+
+#[tauri::command]
+pub async fn crm_draft(app: S<'_>, lp: L<'_>, lead_id: i64, reply: String, request_id: String) -> Result<crm::Draft> {
+    let job = Job::start(&lp, request_id);
+    let result = crm::draft(&app.db, lead_id, &reply, &job.token).await;
+    log(&app, "crm.draft", &lead_id.to_string(), result)
+}
+
+// ---------- Testimonials ----------
+
+#[tauri::command(async)]
+pub fn testimonials_list(app: S, venture_id: String) -> Result<Vec<testimonials::Testimonial>> {
+    testimonials::list(&app.db, &venture_id)
+}
+
+#[tauri::command(async)]
+pub fn testimonials_add(app: S, venture_id: String, name: String, role: String, quote: String, consent: bool) -> Result<()> {
+    let result = testimonials::add(&app.db, &venture_id, &name, &role, &quote, consent);
+    log(&app, "testimonials.add", &venture_id, result)
+}
+
+#[tauri::command(async)]
+pub fn testimonials_set_status(app: S, id: i64, status: String) -> Result<()> {
+    let result = testimonials::set_status(&app.db, id, &status);
+    log(&app, "testimonials.set_status", &format!("{id} {status}"), result)
+}
+
+/// Destructive: the UI asks for confirmation first.
+#[tauri::command(async)]
+pub fn testimonials_delete(app: S, id: i64) -> Result<()> {
+    log(&app, "testimonials.delete", &id.to_string(), testimonials::delete(&app.db, id))
+}
+
+#[tauri::command]
+pub async fn testimonials_sync(app: S<'_>, venture_id: String) -> Result<leads::SyncReport> {
+    let saved = secrets::get(&blob::token_key(&venture_id))?;
+    let result = async {
+        let client = blob_main_client(&app, &venture_id, saved.as_deref()).await?;
+        testimonials::sync(&app.db, &venture_id, &client).await
+    }
+    .await;
+    log(&app, "testimonials.sync", &venture_id, result)
+}
+
 // ---------- Deploy and lead capture (Phase 3 Vercel client + Phase 4 Blob client) ----------
 
-/// The Blob store token that the landing page's lead function writes with.
+/// The variable a hand-added read-write token is published under. Stores that StartIt connects
+/// itself need no token: Vercel gives the site `BLOB_STORE_ID` and an OIDC token.
 const BLOB_ENV: &str = "BLOB_READ_WRITE_TOKEN";
 /// How long a deploy command waits for Vercel to finish building before handing back.
 const DEPLOY_WAIT: std::time::Duration = std::time::Duration::from_secs(180);
-
-#[tauri::command(async)]
-pub fn blob_token_state(venture_id: String) -> Result<bool> {
-    Ok(secrets::get(&startit_launchpad::blob::token_key(&venture_id))?.is_some())
-}
-
-/// There is deliberately no command that returns a saved token.
-#[tauri::command(async)]
-pub fn blob_token_save(app: S, venture_id: String, token: String) -> Result<()> {
-    venture::get(&app.db, &venture_id)?;
-    let token = token.trim();
-    if token.is_empty() || token.chars().any(char::is_whitespace) {
-        return Err(Error::Invalid("paste the Blob store's read-write token".into()));
-    }
-    let saved = secrets::set(&startit_launchpad::blob::token_key(&venture_id), token);
-    log(&app, "blob.token_save", &venture_id, saved)
-}
-
-#[tauri::command(async)]
-pub fn blob_token_delete(app: S, venture_id: String) -> Result<()> {
-    let removed = secrets::delete(&startit_launchpad::blob::token_key(&venture_id));
-    log(&app, "blob.token_delete", &venture_id, removed)
-}
 
 #[derive(Serialize)]
 pub struct DeployResult {
@@ -426,29 +482,108 @@ async fn wait_ready(
     Ok(d)
 }
 
+/// The name of the private store StartIt creates for a site, for example "pipe-pay-leads".
+fn lead_store_name(slug: &str) -> String {
+    let clean: String = slug.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+    let clean = clean.trim_matches('-');
+    let base: String = clean.chars().take(60).collect();
+    format!("{}-leads", base.trim_end_matches('-'))
+}
+
+/// Records one external step in the audit log, whatever its outcome.
+fn audit_step<T>(app: &App, action: &str, target: &str, result: Result<T>) -> Result<T> {
+    audit::logged(&app.db, &Actor::User, action, target, result)
+}
+
+/// Makes sure the venture has a private Blob store that is connected to the Vercel project, creating
+/// whatever is missing. Safe to run again after a failure: a store that already exists (found by its
+/// name) is reused and a connection that already exists is left alone.
+async fn ensure_lead_storage(
+    app: &App,
+    client: &startit_devops::vercel::Vercel,
+    venture_id: &str,
+    project_name: &str,
+    slug: &str,
+) -> Result<blob::LeadStore> {
+    let project_id = audit_step(app, "vercel.project_lookup", project_name, client.project_id(project_name).await)?;
+    let name = lead_store_name(slug);
+    let stores = audit_step(app, "vercel.blob_list", &name, client.blob_stores().await)?;
+    let saved = blob::saved_store(&app.db, venture_id)?;
+    // Prefer the store this venture remembers, then one with the expected name.
+    let found = stores
+        .iter()
+        .find(|s| saved.as_ref().is_some_and(|k| k.id == s.id))
+        .or_else(|| stores.iter().find(|s| s.name == name));
+    let (id, connected) = match found {
+        Some(s) if s.access.as_deref().is_some_and(|a| a != "private") => {
+            return Err(Error::Invalid(format!(
+                "a public Blob store named \"{}\" already exists in your Vercel account. Delete it or rename it on Vercel, then publish again, so the sign-ups stay private",
+                s.name
+            )))
+        }
+        Some(s) => (s.id.clone(), s.project_ids.contains(&project_id)),
+        None => (audit_step(app, "vercel.blob_create", &name, client.create_private_blob_store(&name, None).await)?, false),
+    };
+    // Remember the store at once so a failure below does not lose it.
+    let store = blob::LeadStore { id: id.clone(), name: name.clone(), project_id: project_id.clone() };
+    blob::save_store(&app.db, venture_id, &store)?;
+    if !connected {
+        audit_step(
+            app,
+            "vercel.blob_connect",
+            &format!("{name} -> {project_name}"),
+            client.connect_blob_store(&id, &project_id, &["production", "preview", "development"]).await,
+        )?;
+    }
+    Ok(store)
+}
+
 async fn deploy_page(app: &App, venture_id: &str, cancel: &CancellationToken) -> Result<DeployResult> {
     use startit_devops::vercel::{self, DeployFile, Vercel};
     let page = landing::get(&app.db, venture_id)?
         .ok_or_else(|| Error::Invalid("generate a landing page first".into()))?;
-    // Without the store token the lead form would fail for every visitor.
-    let blob_token = secrets::get(&startit_launchpad::blob::token_key(venture_id))?
-        .ok_or_else(|| Error::Invalid("save the Blob store token for lead capture first".into()))?;
     let client = Vercel::from_keychain(&app.db)?;
     let files: Vec<DeployFile> = landing::site_files(&app.db, &page)?
         .into_iter()
         .map(|(path, data)| DeployFile { path, data })
         .collect();
     let project = page.vercel_project.clone().unwrap_or_else(|| page.slug.clone());
-    let mut d = if page.vercel_project.is_some() {
-        client.set_env(&project, BLOB_ENV, &blob_token).await?;
-        client.deploy_files(&project, &files, true).await?
-    } else {
-        // The first deployment creates the project; variables apply only to later deployments,
-        // so set the token and deploy once more.
-        let first = client.deploy_files(&project, &files, true).await?;
-        vercel::record_deployment(&app.db, &first, "landing", None, Some(venture_id))?;
-        client.set_env(&first.project_id, BLOB_ENV, &blob_token).await?;
-        client.deploy_files(&first.project_name, &files, true).await?
+    // A token the owner added by hand on the Keys page keeps working as before. Otherwise StartIt
+    // creates and connects a private store itself.
+    let manual_token = secrets::get(&blob::token_key(venture_id))?;
+    let mut d = match manual_token {
+        Some(token) => {
+            if page.vercel_project.is_some() {
+                client.set_env(&project, BLOB_ENV, &token).await?;
+                client.deploy_files(&project, &files, true).await?
+            } else {
+                let first = client.deploy_files(&project, &files, true).await?;
+                vercel::record_deployment(&app.db, &first, "landing", None, Some(venture_id))?;
+                client.set_env(&first.project_id, BLOB_ENV, &token).await?;
+                client.deploy_files(&first.project_name, &files, true).await?
+            }
+        }
+        None => {
+            // 1. The first deployment creates the project, which the store has to be connected to.
+            let first = if page.vercel_project.is_none() {
+                let first = audit_step(app, "vercel.deploy", &project, client.deploy_files(&project, &files, true).await)?;
+                vercel::record_deployment(&app.db, &first, "landing", None, Some(venture_id))?;
+                Some(first)
+            } else {
+                None
+            };
+            let project_name = first.as_ref().map(|f| f.project_name.clone()).filter(|n| !n.is_empty()).unwrap_or(project.clone());
+            // 2-3. Create the private store (or find it again) and connect it to the project.
+            let store = ensure_lead_storage(app, &client, venture_id, &project_name, &page.slug).await?;
+            // Collecting leads: the connection adds a read-write token only if Vercel was asked to.
+            // When it exists, keep it for importing leads; otherwise leads are imported with a
+            // short-lived token fetched on demand (see leads_sync).
+            if let Ok(Some(rw)) = client.env_value(&store.project_id, BLOB_ENV).await {
+                secrets::set(&blob::token_key(venture_id), &rw)?;
+            }
+            // 4. Variables apply only to new deployments, so deploy (again) now that the store is connected.
+            audit_step(app, "vercel.deploy", &project_name, client.deploy_files(&project_name, &files, true).await)?
+        }
     };
     vercel::record_deployment(&app.db, &d, "landing", None, Some(venture_id))?;
     d = wait_ready(&client, d, cancel).await?;
@@ -472,11 +607,40 @@ pub async fn landing_deploy(app: S<'_>, lp: L<'_>, venture_id: String, request_i
     log(&app, "landing.deploy", &venture_id, result)
 }
 
+/// The credentials for reading leads. A saved read-write token wins; otherwise, for a store StartIt
+/// created, Vercel is asked for a fresh short-lived token (the one `vercel env pull` downloads).
+async fn blob_main_client(app: &App, venture_id: &str, saved: Option<&str>) -> Result<blob::BlobClient> {
+    use startit_devops::vercel::Vercel;
+    if let Some(token) = saved {
+        return blob::BlobClient::new(blob::DEFAULT_API, token);
+    }
+    let store = blob::saved_store(&app.db, venture_id)?
+        .ok_or_else(|| Error::Invalid("publish your landing page first: StartIt creates the sign-up storage when it publishes".into()))?;
+    let env = audit_step(
+        app,
+        "vercel.env_pull",
+        &store.name,
+        Vercel::from_keychain(&app.db)?.pull_env(&store.project_id, "development").await,
+    )?;
+    let oidc = env.get("VERCEL_OIDC_TOKEN").filter(|t| !t.is_empty()).ok_or_else(|| {
+        Error::Service("Vercel did not give StartIt access to the sign-up storage. Publish the page again, or add a Blob token under \"I already have a Blob token\" on the Keys page.".into())
+    })?;
+    Ok(blob::BlobClient::new(blob::DEFAULT_API, oidc)?.with_store(env.get("BLOB_STORE_ID").map(String::as_str).unwrap_or(&store.id)))
+}
+
 #[tauri::command]
 pub async fn leads_sync(app: S<'_>, venture_id: String, delete_after: bool) -> Result<leads::SyncReport> {
     use startit_launchpad::blob::{self, BlobClient};
-    let token = secrets::get(&blob::token_key(&venture_id))?
-        .ok_or_else(|| Error::Invalid("save the Blob store token on the Landing page first".into()))?;
-    let result = async { leads::sync(&app.db, &venture_id, &BlobClient::new(blob::DEFAULT_API, &token)?, delete_after).await }.await;
+    let id = blob::token_key(&venture_id);
+    let token = secrets::get(&id)?;
+    // The backup token belongs to a different store, so it is only used to import leads from it too.
+    let backup = secrets::get(&secrets::backup_id(&id))?;
+    let result = async {
+        let main = blob_main_client(&app, &venture_id, token.as_deref()).await?;
+        let second = backup.as_deref().map(|t| BlobClient::new(blob::DEFAULT_API, t)).transpose()?;
+        let clients: Vec<&BlobClient> = std::iter::once(&main).chain(second.as_ref()).collect();
+        leads::sync_stores(&app.db, &venture_id, &clients, delete_after).await
+    }
+    .await;
     log(&app, "leads.sync", &venture_id, result)
 }

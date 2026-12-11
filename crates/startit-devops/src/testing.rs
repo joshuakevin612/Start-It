@@ -1,9 +1,9 @@
 //! Test runs of the workspace verify command, recorded in `test_runs`, and the
 //! "run on every new commit" setting. The same command Squad uses to verify tasks.
+use rusqlite::params;
 use serde::Serialize;
 use startit_core::db::{now_ms, Db};
 use startit_core::{gatekeeper, git, squad, Error, Result};
-use rusqlite::params;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
@@ -43,8 +43,7 @@ fn tail(output: &str) -> String {
 /// Run the verify command now and record the result. The caller makes sure only one run
 /// per workspace is active, and sets `stop` to end it.
 pub fn run(db: &Db, workspace_id: &str, root: &Path, trigger: &str, stop: &AtomicBool) -> Result<TestRun> {
-    let command = squad::verify_command(db, workspace_id)?
-        .ok_or_else(|| Error::Invalid("set a test command first".into()))?;
+    let command = squad::verify_command(db, workspace_id)?.ok_or_else(|| Error::Invalid("set a test command first".into()))?;
     let head = git::head(root).ok().flatten().unwrap_or_default();
     let started = Instant::now();
     let outcome = squad::run_command(root, &command, TIMEOUT, stop)?;
@@ -107,11 +106,7 @@ pub fn auto_workspaces(db: &Db) -> Result<Vec<String>> {
     let conn = db.conn();
     let mut stmt = conn.prepare("SELECT key FROM settings WHERE key LIKE 'tests.auto:%' AND value='1'")?;
     let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
-    Ok(rows
-        .collect::<rusqlite::Result<Vec<_>>>()?
-        .into_iter()
-        .filter_map(|k| k.strip_prefix("tests.auto:").map(str::to_string))
-        .collect())
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?.into_iter().filter_map(|k| k.strip_prefix("tests.auto:").map(str::to_string)).collect())
 }
 
 /// A commit that has not been tested yet, if auto-run is on. Marks it seen first, so a
@@ -120,7 +115,9 @@ pub fn new_head(db: &Db, workspace_id: &str, root: &Path) -> Result<Option<Strin
     if !auto_enabled(db, workspace_id)? {
         return Ok(None);
     }
-    let Some(head) = git::head(root)? else { return Ok(None) };
+    let Some(head) = git::head(root)? else {
+        return Ok(None);
+    };
     if db.setting(&head_key(workspace_id))?.as_deref() == Some(head.as_str()) {
         return Ok(None);
     }
@@ -141,7 +138,9 @@ mod tests {
 
     fn commit(root: &Path, name: &str) {
         std::fs::write(root.join(name), name).unwrap();
-        for args in [&["add", "-A"][..], &["-c", "user.name=t", "-c", "user.email=t@t.invalid", "-c", "commit.gpgsign=false", "commit", "-m", name]] {
+        for args in
+            [&["add", "-A"][..], &["-c", "user.name=t", "-c", "user.email=t@t.invalid", "-c", "commit.gpgsign=false", "commit", "-m", name]]
+        {
             assert!(Command::new("git").current_dir(root).args(args).output().unwrap().status.success());
         }
     }

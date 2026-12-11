@@ -9,6 +9,9 @@ import {
   type SiteFile,
   type Venture,
 } from "../../ipc/launchpad";
+import HowTo from "../../components/HowTo";
+import Term from "../../components/Term";
+import { goTo } from "../../nav";
 import { useStore } from "../../store";
 import Publish from "./Publish";
 import { Busy, ProviderNotice, Section, StaleBanner, useJob } from "./common";
@@ -52,9 +55,9 @@ export default function Landing({ venture }: { venture: Venture }) {
   const patch = (f: (d: LandingContent) => LandingContent) => setDraft((d) => (d ? f(structuredClone(d)) : d));
 
   async function generate() {
-    if (page && (await ask("Write a new page from the latest brief? The current copy stays in the revision list.", { confirmLabel: "Regenerate" })) === null) return;
+    if (page && (await ask("Write the page again from your latest brief? Your current text is not lost: it stays in the list of earlier versions, and you can bring it back.", { confirmLabel: "Write it again" })) === null) return;
     const r = await job.run((rid) => launchpadApi.generateLanding(id, profileId, rid));
-    if (r) say("Landing page written");
+    if (r) say("Your landing page is written");
     await load();
   }
   async function aiEdit() {
@@ -62,13 +65,13 @@ export default function Landing({ venture }: { venture: Venture }) {
     const r = await job.run((rid) => launchpadApi.editLanding(page.id, instruction, rid));
     if (r) {
       setInstruction("");
-      say("Page updated");
+      say("Page changed as you asked");
     }
     await load();
   }
   async function saveDraft() {
     if (!page || !draft) return;
-    await launchpadApi.saveLanding(page.id, draft).then(() => say("Saved"), fail);
+    await launchpadApi.saveLanding(page.id, draft).then(() => say("Your edits are saved"), fail);
     await load();
   }
   async function design(next: number | null) {
@@ -77,16 +80,16 @@ export default function Landing({ venture }: { venture: Venture }) {
   }
   async function restore(r: LandingRevision) {
     if (!page) return;
-    if (dirty && (await ask("Replace your unsaved edits with this revision?", { confirmLabel: "Restore" })) === null) return;
-    await launchpadApi.restoreLanding(page.id, r.id).then(() => say("Revision restored"), fail);
+    if (dirty && (await ask("You have edits that are not saved. Replace them with this earlier version?", { confirmLabel: "Replace my edits" })) === null) return;
+    await launchpadApi.restoreLanding(page.id, r.id).then(() => say("Earlier version brought back"), fail);
     await load();
   }
 
   const picker = (
     <label>
-      Design profile
+      Look of the page (from your Moodboard)
       <select value={profileId ?? ""} onChange={(e) => void design(e.target.value ? Number(e.target.value) : null)}>
-        <option value="">Default look</option>
+        <option value="">Standard look</option>
         {profiles.map((p) => (
           <option key={p.id} value={p.id}>
             {p.name}
@@ -99,16 +102,32 @@ export default function Landing({ venture }: { venture: Venture }) {
   return (
     <>
       <h2>Landing page</h2>
-      <p className="hint">
-        The model writes the copy from your brief and may not invent testimonials, customer numbers, logos, awards or prices. The page itself is built by StartIt, not by the model.
-      </p>
+      <HowTo
+        id="landing"
+        what={
+          <>
+            A <Term k="landing">landing page</Term> is a one-page website that explains your idea and asks visitors for their email. The AI writes the words from your brief (it is not allowed to invent testimonials, customer numbers, logos, awards or prices), and StartIt builds the page itself.
+          </>
+        }
+        steps={[
+          "Make sure your brief is written (Venture page). Optionally pick a look from your Moodboard.",
+          "Click “Write the landing page”. The preview appears on the right.",
+          "Change the wording in the boxes on the left, then click “Save my edits”. Or type a request such as “make the headline shorter” and click “Make this change”.",
+          <>When you like it, scroll to “Publish”. You need <Term k="vercel">Vercel</Term> connected on the Keys page first; StartIt creates the private <Term k="blob">Blob</Term> storage for sign-ups itself. Publishing puts the page on the public internet.</>,
+        ]}
+      />
       <StaleBanner items={brief?.stale ?? []} kind="landing" what="landing page" />
       <ProviderNotice />
 
       {!page ? (
         <Section title="Create the page">
           {!brief?.latest ? (
-            <p className="hint">Create a brief on the Venture page first.</p>
+            <div className="empty-state">
+              <p>You need a brief first. The page is written from it.</p>
+              <button className="primary" onClick={() => goTo("venture")}>
+                Go to the Venture page
+              </button>
+            </div>
           ) : (
             <>
               <div className="lp-form">{picker}</div>
@@ -126,32 +145,32 @@ export default function Landing({ venture }: { venture: Venture }) {
           <div className="lp-form">{picker}</div>
           <div className="actions lp-row">
             <button disabled={job.busy} onClick={() => void generate()}>
-              Regenerate from the brief
+              Write it again from my brief
             </button>
             <Busy busy={job.busy} cancel={job.cancel} label="Working… " />
             <span className="hint">
-              Built on brief v{page.brief_version} · updated {timeAgo(page.updated_at)} · {page.live_url ? `live at ${page.live_url}` : "not deployed"}
+              Built on brief v{page.brief_version} · updated {timeAgo(page.updated_at)} · {page.live_url ? `live at ${page.live_url}` : "not published yet"}
             </span>
           </div>
           <div className="lp-inline">
-            <input value={instruction} placeholder="Ask for a change, for example: make the headline shorter and add an FAQ about pricing" onChange={(e) => setInstruction(e.target.value)} />
+            <input value={instruction} placeholder="Ask for a change, for example: make the headline shorter and add a question about pricing" onChange={(e) => setInstruction(e.target.value)} />
             <button className="primary" disabled={job.busy || dirty || !instruction.trim()} onClick={() => void aiEdit()}>
-              Apply
+              Make this change
             </button>
           </div>
-          {dirty && <p className="hint">Save or discard your direct edits before using an instruction.</p>}
+          {dirty && <p className="hint">You have edits that are not saved. Save them or undo them before asking for a change in words.</p>}
 
           <div className="lp-split">
             <div>
               <Section
-                title="Copy"
+                title="Words on the page"
                 aside={
                   <div className="actions">
                     <button disabled={!dirty} onClick={() => setDraft(page.content)}>
-                      Discard
+                      Undo my edits
                     </button>
                     <button className="primary" disabled={!dirty} onClick={() => void saveDraft()}>
-                      Save edits
+                      Save my edits
                     </button>
                   </div>
                 }
@@ -160,13 +179,13 @@ export default function Landing({ venture }: { venture: Venture }) {
               </Section>
             </div>
             <div>
-              <Section title="Preview" aside={<span className="hint">the saved page; scripts and form submission are off in this preview</span>}>
+              <Section title="Preview" aside={<span className="hint">your saved page. The sign-up form does not send anything in this preview.</span>}>
                 <iframe className="lp-preview" title="Landing page preview" sandbox="" srcDoc={html} />
               </Section>
             </div>
           </div>
 
-          <Section title="Revisions">
+          <Section title="Earlier versions of the page">
             <table>
               <tbody>
                 {revisions.map((r, i) => (
@@ -175,7 +194,7 @@ export default function Landing({ venture }: { venture: Venture }) {
                     <td>{r.instruction}</td>
                     <td>
                       <button disabled={i === 0 && !dirty} onClick={() => void restore(r)}>
-                        {i === 0 ? "Current" : "Restore"}
+                        {i === 0 ? "Current" : "Bring this back"}
                       </button>
                     </td>
                   </tr>
@@ -186,23 +205,29 @@ export default function Landing({ venture }: { venture: Venture }) {
 
           <Publish page={page} onDeployed={() => void load()} />
 
-          <Section title="Files and lead capture">
-            <table>
-              <tbody>
-                {files.map((f) => (
-                  <tr key={f.path}>
-                    <td>
-                      <code>{f.path}</code>
-                    </td>
-                    <td>{f.bytes} bytes</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <Section title="How the sign-up form works">
             <p className="hint">
-              The form posts to <code>/api/lead</code>, a Vercel function that saves each submission (email, name, message, time) as a JSON file in a private Vercel Blob store under <code>leads/</code>. It needs a private Blob store connected to the site, with its token as <code>BLOB_READ_WRITE_TOKEN</code>. It stores no IP address or browser data, and drops submissions that fill the hidden spam field. Sitemap and robots addresses use{" "}
-              {page.live_url ? "the live URL" : `https://${page.slug}.vercel.app, which is a guess until the first deployment`}.
+              When a visitor fills in the form, their email (and name or message if you ask for them) is saved in a private <Term k="blob">Blob</Term> store on your Vercel account. Later you click “Get new leads from Vercel” on the Leads page to bring them into StartIt. Nothing else about the visitor is stored, and robots that fill in the hidden spam box are ignored.
             </p>
+            <details>
+              <summary>Technical details</summary>
+              <p className="hint">
+                The form posts to <code>/api/lead</code>, a Vercel function that saves each submission as a file under <code>leads/</code> in a private Blob store. StartIt creates that store and connects it to the site when you publish; the function signs in with the short-lived token Vercel provides (or with a <code>BLOB_READ_WRITE_TOKEN</code> if you added one by hand). The site map and robots files use{" "}
+                {page.live_url ? "the live address" : `https://${page.slug}.vercel.app, which is only a guess until the first publish`}.
+              </p>
+              <table>
+                <tbody>
+                  {files.map((f) => (
+                    <tr key={f.path}>
+                      <td>
+                        <code>{f.path}</code>
+                      </td>
+                      <td>{f.bytes} bytes</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
           </Section>
         </>
       )}
@@ -224,14 +249,14 @@ function CopyForm({ d, patch }: { d: LandingContent; patch: (f: (d: LandingConte
   return (
     <div className="lp-fieldset" style={{ border: "none", padding: 0 }}>
       {text("Page title", d.title, (x, v) => (x.title = v))}
-      {text("Meta description", d.meta_description, (x, v) => (x.meta_description = v), 2)}
+      {text("Short description shown in search results", d.meta_description, (x, v) => (x.meta_description = v), 2)}
       <fieldset className="lp-fieldset">
-        <legend>Hero</legend>
+        <legend>Top of the page</legend>
         {text("Headline", d.hero.headline, (x, v) => (x.hero.headline = v))}
         {text("Subheadline", d.hero.subheadline, (x, v) => (x.hero.subheadline = v), 2)}
-        {text("Button", d.hero.cta_label, (x, v) => (x.hero.cta_label = v))}
+        {text("Text on the first button", d.hero.cta_label, (x, v) => (x.hero.cta_label = v))}
       </fieldset>
-      {text("Problem", d.problem, (x, v) => (x.problem = v), 3)}
+      {text("The problem you solve", d.problem, (x, v) => (x.problem = v), 3)}
       <fieldset className="lp-fieldset">
         <legend>Features (3 to 6)</legend>
         {d.features.map((f, i) => (
@@ -239,12 +264,12 @@ function CopyForm({ d, patch }: { d: LandingContent; patch: (f: (d: LandingConte
             {text(`Feature ${i + 1} title`, f.title, (x, v) => (x.features[i].title = v))}
             {text("Body", f.body, (x, v) => (x.features[i].body = v), 2)}
             <button disabled={d.features.length <= 3} onClick={() => patch((x) => (x.features.splice(i, 1), x))}>
-              Remove feature
+              Remove this feature
             </button>
           </div>
         ))}
         <button disabled={d.features.length >= 6} onClick={() => patch((x) => (x.features.push({ title: "", body: "" }), x))}>
-          Add feature
+          Add a feature
         </button>
       </fieldset>
       <label>
@@ -252,31 +277,31 @@ function CopyForm({ d, patch }: { d: LandingContent; patch: (f: (d: LandingConte
         <textarea rows={4} value={d.how_it_works.join("\n")} onChange={(e) => patch((x) => ((x.how_it_works = splitLines(e.target.value)), x))} />
       </label>
       <fieldset className="lp-fieldset">
-        <legend>FAQ</legend>
+        <legend>Common questions</legend>
         {d.faq.map((f, i) => (
           <div key={i} className="lp-pair">
             {text("Question", f.q, (x, v) => (x.faq[i].q = v))}
             {text("Answer", f.a, (x, v) => (x.faq[i].a = v), 2)}
-            <button onClick={() => patch((x) => (x.faq.splice(i, 1), x))}>Remove question</button>
+            <button onClick={() => patch((x) => (x.faq.splice(i, 1), x))}>Remove this question</button>
           </div>
         ))}
         <button disabled={d.faq.length >= 8} onClick={() => patch((x) => (x.faq.push({ q: "", a: "" }), x))}>
-          Add question
+          Add a question
         </button>
       </fieldset>
       <fieldset className="lp-fieldset">
         <legend>Sign-up</legend>
         {text("Closing headline", d.final_cta.headline, (x, v) => (x.final_cta.headline = v))}
-        {text("Top button", d.final_cta.cta_label, (x, v) => (x.final_cta.cta_label = v))}
-        {text("Form text", d.form.heading, (x, v) => (x.form.heading = v))}
-        {text("Submit button", d.form.button_label, (x, v) => (x.form.button_label = v))}
+        {text("Text on the closing button", d.final_cta.cta_label, (x, v) => (x.final_cta.cta_label = v))}
+        {text("Text above the form", d.form.heading, (x, v) => (x.form.heading = v))}
+        {text("Text on the send button", d.form.button_label, (x, v) => (x.form.button_label = v))}
         <label className="check">
           <input type="checkbox" checked={d.form.collect_name} onChange={(e) => patch((x) => ((x.form.collect_name = e.target.checked), x))} />
-          Ask for a name
+          Ask visitors for their name
         </label>
         <label className="check">
           <input type="checkbox" checked={d.form.collect_message} onChange={(e) => patch((x) => ((x.form.collect_message = e.target.checked), x))} />
-          Ask for a message
+          Ask visitors for a message
         </label>
       </fieldset>
     </div>

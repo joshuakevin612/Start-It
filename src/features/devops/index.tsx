@@ -1,5 +1,6 @@
 // Phase 3 pages: Kanban board, Dashboard, Deployments, Shiplog, Tests and reviews.
 import "./devops.css";
+import { NeedFolder } from "../../components/EmptyState";
 import { useStore } from "../../store";
 import Board from "./Board";
 import Dashboard from "./Dashboard";
@@ -16,12 +17,15 @@ export const DEVOPS_VIEWS: { id: DevopsView; label: string }[] = [
   { id: "shiplog", label: "Shiplog" },
 ];
 
+const TITLES: Record<DevopsView, string> = { board: "Board", dashboard: "Dashboard", tests: "Tests", deploy: "Deploy", shiplog: "Shiplog" };
+
 export default function DevopsPage({ view }: { view: DevopsView }) {
   const workspace = useStore((s) => s.workspace);
   if (!workspace) {
     return (
       <div className="page">
-        <p className="hint">Open a folder first (Files, then the folder button). These pages work on the open folder.</p>
+        <h2>{TITLES[view]}</h2>
+        <NeedFolder what={`${TITLES[view]} works on your project folder.`} />
       </div>
     );
   }

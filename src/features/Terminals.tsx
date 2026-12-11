@@ -3,6 +3,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef, useState } from "react";
+import HowTo from "../components/HowTo";
 import { api, type Session } from "../ipc";
 import { baseName } from "../lib/text";
 import { useStore } from "../store";
@@ -108,19 +109,32 @@ export default function Terminals({ theme, visible }: { theme: "dark" | "light";
           <div key={s.id} className={`tab${s.id === active ? " active" : ""}`}>
             <button onClick={() => setActive(s.id)} title={s.cwd}>
               {i + 1}: {s.title} · {baseName(s.cwd)}
-              {s.exit_code !== null ? ` (exited ${s.exit_code})` : ""}
+              {s.exit_code !== null ? " (finished)" : ""}
             </button>
-            <button className="tab-close" title="Kill terminal" aria-label="Kill terminal" onClick={() => void close(s.id)}>
+            <button className="tab-close" title="Close this terminal and stop whatever is running in it" aria-label="Close this terminal" onClick={() => void close(s.id)}>
               ×
             </button>
           </div>
         ))}
-        <button className="tab-add" disabled={!workspace} onClick={() => void open()}>
-          + Terminal
+        <button className="tab-add" disabled={!workspace} title={workspace ? "Open a new terminal in your project folder" : "Open a project folder first"} onClick={() => void open()}>
+          New terminal
         </button>
       </div>
       <div className="terminal-area">
-        {sessions.length === 0 && <p className="hint pad">No terminals running.</p>}
+        {sessions.length === 0 && (
+          <div className="pad">
+            <HowTo
+              id="terminal"
+              what="A terminal is a text window where you type commands to the computer. You can build a whole project without ever using it, because the AI helpers on the Agents page get their own windows."
+              steps={[
+                workspace ? "Click “New terminal” above." : "Open a project folder first, using the Files button on the left.",
+                "Type a command and press Enter. Tools like npm or git work here, in your project folder.",
+                "Click the × on its tab to close it.",
+              ]}
+            />
+            <p className="hint">No terminal is open. {workspace ? "Click “New terminal” above if you need one." : "Open a project folder to be able to start one."}</p>
+          </div>
+        )}
         {sessions.map((s) => (
           <TerminalView key={s.id} id={s.id} theme={theme} visible={visible && s.id === active} />
         ))}

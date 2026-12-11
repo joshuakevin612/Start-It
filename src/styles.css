@@ -167,3 +167,9 @@ footer .stop { color: var(--warn); }
 .note { margin: 4px 0 0; max-height: 120px; overflow: auto; white-space: pre-wrap; }
 .mode-switch { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
 .mode-switch button { font-weight: 600; }
+
+.error button { border-color: currentColor; }
+.error .err-details { background: rgb(0 0 0 / 0.15); padding: 4px 6px; border-radius: 4px; }
+.page > .howto, .agents-tab .howto { margin-top: 0; }
+aside .howto { margin: 6px; font-size: 12px; }
+aside .howto-body { padding-left: 14px; }

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import HowTo from "../components/HowTo";
+import { NeedFolder } from "../components/EmptyState";
 import { api, type Entry } from "../ipc";
 import { baseName } from "../lib/text";
 import { useStore } from "../store";
@@ -28,7 +30,7 @@ function Node({ entry, depth }: { entry: Entry; depth: number }) {
   const { openFile, workspace, ask, fail, refresh, close, tabs, active } = useStore();
 
   async function remove() {
-    const ok = await ask(`Move ${entry.path} to the Recycle Bin?`, { confirmLabel: "Move to Recycle Bin" });
+    const ok = await ask(`Move "${entry.path}" to the Recycle Bin? You can get it back from the Recycle Bin on your desktop.`, { confirmLabel: "Move to Recycle Bin" });
     if (ok === null || !workspace) return;
     try {
       await api.remove(workspace.id, entry.path);
@@ -52,7 +54,7 @@ function Node({ entry, depth }: { entry: Entry; depth: number }) {
           <span className="twisty">{entry.is_dir ? (open ? "▾" : "▸") : ""}</span>
           {entry.name}
         </button>
-        <button className="row-action" title="Delete" aria-label={`Delete ${entry.name}`} onClick={() => void remove()}>
+        <button className="row-action" title="Move to the Recycle Bin" aria-label={`Delete ${entry.name}`} onClick={() => void remove()}>
           ×
         </button>
       </div>
@@ -66,17 +68,23 @@ export default function Explorer() {
   if (!workspace)
     return (
       <>
-        <header className="panel-header">Explorer</header>
-        <div className="panel-body pad">
-          <button className="primary" onClick={() => void openFolder()}>
-            Open a folder
-          </button>
+        <header className="panel-header">Files</header>
+        <div className="panel-body">
+          <HowTo
+            id="files"
+            what="Your project's files, shown as a list of folders. Click a file to open it in the editor."
+            steps={["Click “Open a project folder” and pick the folder where your project lives.", "Click a folder to open it, then click a file to edit it.", "Press Ctrl+S to save your changes."]}
+          />
+          <NeedFolder what="There are no files to show yet." pad />
         </div>
       </>
     );
 
   async function create(kind: "file" | "folder") {
-    const name = await ask(`New ${kind} (path inside the folder)`, { input: true, confirmLabel: "Create" });
+    const name = await ask(
+      kind === "file" ? "Name of the new file. To put it in a folder, write the folder first, like docs/notes.txt." : "Name of the new folder. To put it inside another folder, write that first, like docs/images.",
+      { input: true, confirmLabel: kind === "file" ? "Create file" : "Create folder" },
+    );
     if (!name?.trim() || !workspace) return;
     const path = name.trim().replace(/\\/g, "/");
     try {
@@ -94,15 +102,20 @@ export default function Explorer() {
       <header className="panel-header">
         <span title={workspace.root}>{baseName(workspace.root)}</span>
         <span className="actions">
-          <button onClick={() => void create("file")}>+ File</button>
-          <button onClick={() => void create("folder")}>+ Folder</button>
-          <button onClick={() => void refresh()} title="Refresh" aria-label="Refresh">
+          <button onClick={() => void create("file")} title="Create a new empty file">New file</button>
+          <button onClick={() => void create("folder")} title="Create a new folder">New folder</button>
+          <button onClick={() => void refresh()} title="Reload the list of files" aria-label="Reload the list of files">
             ↻
           </button>
-          <button onClick={() => void openFolder()}>Open…</button>
+          <button onClick={() => void openFolder()} title="Choose a different project folder">Change folder</button>
         </span>
       </header>
       <div className="panel-body">
+        <HowTo
+          id="files"
+          what="Your project's files, shown as a list of folders. Click a file to open it in the editor."
+          steps={["Click a folder to open it, then click a file to edit it.", "Press Ctrl+S to save your changes. A dot next to the file name means it has unsaved changes.", "Use “New file” or “New folder” above to add something. The × next to a name moves it to the Recycle Bin."]}
+        />
         <Folder key={workspace.id} path="" depth={0} />
       </div>
     </>

@@ -432,14 +432,19 @@ fn site(db: &Db, page: &LandingPage) -> Result<Site> {
 
 /// The page as one HTML document for the sandboxed preview.
 pub fn preview_html(db: &Db, page: &LandingPage) -> Result<String> {
-    Ok(render::index_html(&page.content, tokens_for(db, page)?.as_ref(), &site(db, page)?))
+    let html = render::index_html(&page.content, tokens_for(db, page)?.as_ref(), &site(db, page)?);
+    Ok(render::with_quotes(html, &crate::testimonials::approved(db, &page.venture_id)?))
 }
 
 /// The files to deploy: (path, bytes). This is the crate's own type because the Vercel client
 /// in startit-devops did not exist when this was written; the deploy integration converts it.
 pub fn site_files(db: &Db, page: &LandingPage) -> Result<Vec<(String, Vec<u8>)>> {
     let site = site(db, page)?;
-    let html = render::index_html(&page.content, tokens_for(db, page)?.as_ref(), &site);
+    let tokens = tokens_for(db, page)?;
+    let html = render::with_quotes(
+        render::index_html(&page.content, tokens.as_ref(), &site),
+        &crate::testimonials::approved(db, &page.venture_id)?,
+    );
     let package = serde_json::json!({
         "name": page.slug, "private": true, "type": "module",
         "dependencies": {"@vercel/blob": BLOB_SDK_RANGE},
@@ -450,19 +455,24 @@ pub fn site_files(db: &Db, page: &LandingPage) -> Result<Vec<(String, Vec<u8>)>>
         ("robots.txt".into(), render::robots_txt(&site.base_url).into_bytes()),
         ("api/lead.js".into(), LEAD_FUNCTION.as_bytes().to_vec()),
         ("package.json".into(), serde_json::to_vec_pretty(&package).unwrap_or_default()),
+        ("testimonial.html".into(), render::share_html(tokens.as_ref(), &site.name).into_bytes()),
+        ("api/testimonial.js".into(), crate::testimonials::FUNCTION.as_bytes().to_vec()),
     ])
 }
 
 /// Private blob stores need @vercel/blob 2.3 or newer.
 pub const BLOB_SDK_RANGE: &str = "^2.3.0";
 
-/// The environment variable that holds the Blob store token on the deployed site.
+/// The environment variable of a read-write token. Only needed when the owner connects a store by hand;
+/// a store that StartIt connects gives the site `BLOB_STORE_ID` and an OIDC token instead.
 pub const BLOB_TOKEN_ENV: &str = "BLOB_READ_WRITE_TOKEN";
 
 /// The Vercel Function that receives the form. It stores one JSON object per lead in a
 /// private Vercel Blob store under `leads/`, and records no IP address or user agent.
 pub const LEAD_FUNCTION: &str = r#"// Receives the landing page form and stores one JSON object per lead in a PRIVATE Vercel Blob store.
-// Requires the BLOB_READ_WRITE_TOKEN environment variable of a private store and @vercel/blob >= 2.3.
+// Needs a private Blob store connected to this project and @vercel/blob >= 2.3. The SDK signs in by itself:
+// with the OIDC token and BLOB_STORE_ID that Vercel adds when the store is connected, or else with a
+// BLOB_READ_WRITE_TOKEN variable. No credential is passed here.
 import { put } from '@vercel/blob';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -504,9 +514,6 @@ export default async function handler(req, res) {
   if (email.length > 254 || !EMAIL.test(email)) {
     return finish(400, 'Please enter a valid email address.', '/?error=1');
   }
-  const token = process.env.BLOB_READ_WRITE_TOKEN;
-  if (!token) return finish(500, 'Lead capture is not configured yet.', '/?error=1');
-
   const page = text(data.page, 200);
   const lead = {
     email,
@@ -520,7 +527,6 @@ export default async function handler(req, res) {
       access: 'private',
       addRandomSuffix: true,
       contentType: 'application/json',
-      token,
     });
   } catch {
     return finish(500, 'Could not save your details. Please try again.', '/?error=1');
@@ -663,12 +669,14 @@ pub(crate) mod tests {
         let page = generate(&db, &vid, None, &CancellationToken::new()).await.unwrap();
         let files = site_files(&db, &page).unwrap();
         let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(names, vec!["index.html", "sitemap.xml", "robots.txt", "api/lead.js", "package.json"]);
+        assert_eq!(names, vec!["index.html", "sitemap.xml", "robots.txt", "api/lead.js", "package.json", "testimonial.html", "api/testimonial.js"]);
         let get_file = |n: &str| String::from_utf8(files.iter().find(|(f, _)| f == n).unwrap().1.clone()).unwrap();
         assert!(get_file("sitemap.xml").contains("https://pipe-pay.vercel.app/"));
         let pkg: serde_json::Value = serde_json::from_str(&get_file("package.json")).unwrap();
         assert_eq!(pkg["dependencies"]["@vercel/blob"], BLOB_SDK_RANGE);
-        assert!(get_file("api/lead.js").contains("access: 'private'"));
+        let lead = get_file("api/lead.js");
+        assert!(lead.contains("access: 'private'"));
+        assert!(!lead.contains("process.env") && !lead.contains("token,"), "the SDK signs in by itself; no credential is passed");
         record_deployment(&db, page.id, "pipe-pay", "https://pipe-pay-abc.vercel.app/").unwrap();
         let live = get_by_id(&db, page.id).unwrap();
         let files = site_files(&db, &live).unwrap();

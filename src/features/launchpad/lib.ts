@@ -31,7 +31,7 @@ export const fieldLabel = (field: string) => FIELD_LABELS[field] ?? field;
 /** "built on brief v3; brief is now v5. Changed: pricing, target customer" */
 export function staleMessage(item: StaleItem, what: string): string {
   const changed = item.changed.map((f) => fieldLabel(f).toLowerCase()).join(", ");
-  return `This ${what} was built on brief v${item.built_on}; the brief is now v${item.current}. Changed: ${changed}.`;
+  return `This ${what} was built on brief v${item.built_on}, but your brief is now v${item.current} (changed: ${changed}). It may be out of date: make a new one when you are ready.`;
 }
 
 /** One question per line, blank lines dropped. */
@@ -92,3 +92,8 @@ export const timeAgo = (ms: number, now = Date.now()): string => {
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   return new Date(ms).toLocaleDateString();
 };
+
+export const STAGES = ["new", "contacted", "interested", "customer", "not_interested"] as const;
+const STAGE_LABELS: Record<(typeof STAGES)[number], string> = { new: "New", contacted: "Contacted", interested: "Interested", customer: "Customer", not_interested: "Not interested" };
+export const stageLabel = (stage: (typeof STAGES)[number]) => STAGE_LABELS[stage] ?? stage;
+export const REPLY_LABELS = { interested: "interested", question: "a question", not_interested: "not interested", none: "no reply" } as const;

@@ -1,0 +1,34 @@
+.howto { border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--panel); border-radius: 6px; margin: 0 0 12px; user-select: text; }
+.howto-head { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; font-weight: 600; padding: 6px 10px; border-radius: 6px; }
+.howto-caret { color: var(--muted); width: 12px; }
+.howto-body { padding: 0 12px 10px 28px; }
+.howto-body p { margin: 4px 0; }
+.howto-body ol { margin: 4px 0 4px; padding-left: 20px; display: grid; gap: 3px; }
+.howto-body .howto-more { color: var(--muted); }
+
+.term { position: relative; border-bottom: 1px dotted var(--muted); cursor: help; }
+.term:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.term-tip { display: none; position: absolute; left: 0; top: 100%; z-index: 60; width: max-content; max-width: 260px; margin-top: 4px; padding: 6px 8px; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 4px; font-weight: 400; font-size: 12px; line-height: 1.4; white-space: normal; text-align: left; box-shadow: 0 2px 8px rgb(0 0 0 / 0.25); }
+.term:hover .term-tip, .term:focus .term-tip { display: block; }
+
+.empty-state { border: 1px dashed var(--line); border-radius: 6px; padding: 12px 14px; margin: 8px 0; display: grid; gap: 8px; justify-items: start; }
+.empty-state p { margin: 0; }
+.empty-state.pad { margin: 10px; }
+
+.err-line { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.err-details { margin: 4px 0 0; max-height: 140px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; width: 100%; }
+
+.start { max-width: 760px; }
+.start-bar { height: 8px; border-radius: 4px; background: var(--raised); overflow: hidden; margin: 6px 0 12px; }
+.start-bar > span { display: block; height: 100%; background: var(--accent-fill); }
+.start-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.start-item { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 10px 12px; }
+.start-item.next { border-color: var(--accent); }
+.start-mark { font-size: 16px; text-align: center; color: var(--muted); }
+.start-item.done .start-mark { color: var(--ok); font-weight: 700; }
+.start-item h3 { margin: 0; font-size: 13px; }
+.start-item p { margin: 2px 0 0; }
+.start-areas { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 8px 0 16px; }
+.start-area { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; background: var(--panel); }
+.start-area h3 { margin: 0 0 4px; font-size: 14px; }
+.start-area p { margin: 4px 0; }

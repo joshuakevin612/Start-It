@@ -72,11 +72,7 @@ pub fn list(db: &Db, workspace_id: &str) -> Result<Vec<Post>> {
 
 pub fn get(db: &Db, workspace_id: &str, id: i64) -> Result<Post> {
     db.conn()
-        .query_row(
-            &format!("SELECT {COLUMNS} FROM shiplog_posts WHERE workspace_id=?1 AND id=?2"),
-            params![workspace_id, id],
-            row,
-        )
+        .query_row(&format!("SELECT {COLUMNS} FROM shiplog_posts WHERE workspace_id=?1 AND id=?2"), params![workspace_id, id], row)
         .optional()?
         .ok_or_else(|| Error::Invalid("there is no such post".into()))
 }
@@ -87,15 +83,32 @@ pub fn classify(subject: &str, parents: usize) -> (bool, String) {
     if parents > 1 {
         return (false, "a merge commit".into());
     }
-    let noisy = ["chore", "ci", "wip", "typo", "format", "fmt", "style", "bump", "lint", "docs", "test", "tests", "revert", "merge", "build", "deps", "refactor"];
+    let noisy = [
+        "chore", "ci", "wip", "typo", "format", "fmt", "style", "bump", "lint", "docs", "test", "tests", "revert", "merge", "build",
+        "deps", "refactor",
+    ];
     let word: String = s.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
-    if noisy.contains(&word.as_str()) && (s[word.len()..].starts_with(':') || s[word.len()..].starts_with('(') || s[word.len()..].starts_with('!') || word == "wip" || word == "bump" || word == "typo" || word == "merge") {
+    if noisy.contains(&word.as_str())
+        && (s[word.len()..].starts_with(':')
+            || s[word.len()..].starts_with('(')
+            || s[word.len()..].starts_with('!')
+            || word == "wip"
+            || word == "bump"
+            || word == "typo"
+            || word == "merge")
+    {
         return (false, format!("looks like routine maintenance (\"{word}\")"));
     }
     if s.contains("fix typo") || s.contains("formatting") || s.starts_with("update dependencies") || s.starts_with("initial commit") {
         return (false, "looks like routine maintenance".into());
     }
-    let kind = if s.starts_with("feat") || s.starts_with("add") { "adds a feature" } else if s.starts_with("fix") { "fixes a problem" } else { "a regular change" };
+    let kind = if s.starts_with("feat") || s.starts_with("add") {
+        "adds a feature"
+    } else if s.starts_with("fix") {
+        "fixes a problem"
+    } else {
+        "a regular change"
+    };
     (true, kind.into())
 }
 
@@ -257,7 +270,14 @@ pub fn mark_posted(db: &Db, workspace_id: &str, id: i64, url: &str) -> Result<()
     if parsed.is_none() {
         return Err(Error::Invalid("paste the link to the post (https://…)".into()));
     }
-    transition(db, workspace_id, id, &["approved", "failed"], "status='published', published_at=?3, external_url=?4, scheduled_at=NULL, error=''", &[&now_ms(), &url])
+    transition(
+        db,
+        workspace_id,
+        id,
+        &["approved", "failed"],
+        "status='published', published_at=?3, external_url=?4, scheduled_at=NULL, error=''",
+        &[&now_ms(), &url],
+    )
 }
 
 /// Publish an approved post to LinkedIn. The post is claimed first, so a click and the
@@ -321,9 +341,16 @@ mod tests {
         let root = dir.path();
         git::init(root).unwrap();
         let mut hashes = Vec::new();
-        for (file, msg) in [("a.txt", "feat: add invoice export\n\nLets people download invoices as CSV."), ("b.txt", "chore: bump deps"), ("c.txt", "fix(login): stop losing the session")] {
+        for (file, msg) in [
+            ("a.txt", "feat: add invoice export\n\nLets people download invoices as CSV."),
+            ("b.txt", "chore: bump deps"),
+            ("c.txt", "fix(login): stop losing the session"),
+        ] {
             std::fs::write(root.join(file), format!("{file} key = \"ghp_abcdefghijklmnopqrstuvwxyz0123456789\"\n")).unwrap();
-            for args in [vec!["add", "-A"], vec!["-c", "user.name=Ada", "-c", "user.email=a@t.invalid", "-c", "commit.gpgsign=false", "commit", "-m", msg]] {
+            for args in [
+                vec!["add", "-A"],
+                vec!["-c", "user.name=Ada", "-c", "user.email=a@t.invalid", "-c", "commit.gpgsign=false", "commit", "-m", msg],
+            ] {
                 assert!(Command::new("git").current_dir(root).args(&args).output().unwrap().status.success());
             }
             hashes.push(git::head(root).unwrap().unwrap());
@@ -333,7 +360,17 @@ mod tests {
 
     #[test]
     fn classifies_commits_with_a_reason() {
-        for noisy in ["chore: bump deps", "ci: cache", "wip", "WIP stuff", "Fix typo in README", "style(ui): format", "Merge branch 'x'", "bump version", "docs: readme"] {
+        for noisy in [
+            "chore: bump deps",
+            "ci: cache",
+            "wip",
+            "WIP stuff",
+            "Fix typo in README",
+            "style(ui): format",
+            "Merge branch 'x'",
+            "bump version",
+            "docs: readme",
+        ] {
             assert!(!classify(noisy, 1).0, "{noisy}");
         }
         for fine in ["feat: add export", "Add dark mode", "fix: crash on save", "Improve search speed", "checkout flow"] {
@@ -351,8 +388,18 @@ mod tests {
         assert_eq!(list.len(), 3);
         assert_eq!((list[0].relevant, list[1].relevant, list[2].relevant), (true, false, true));
         assert!(list[1].reason.contains("chore"));
-        db.conn().execute("INSERT INTO shiplog_posts(workspace_id,created_at,commits,channel,body,status) VALUES('w',1,?1,'linkedin','b','draft')", [serde_json::to_string(&hashes[..1]).unwrap()]).unwrap();
-        db.conn().execute("INSERT INTO shiplog_posts(workspace_id,created_at,commits,channel,body,status) VALUES('w',1,?1,'linkedin','b','rejected')", [serde_json::to_string(&hashes[1..2]).unwrap()]).unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO shiplog_posts(workspace_id,created_at,commits,channel,body,status) VALUES('w',1,?1,'linkedin','b','draft')",
+                [serde_json::to_string(&hashes[..1]).unwrap()],
+            )
+            .unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO shiplog_posts(workspace_id,created_at,commits,channel,body,status) VALUES('w',1,?1,'linkedin','b','rejected')",
+                [serde_json::to_string(&hashes[1..2]).unwrap()],
+            )
+            .unwrap();
         let list = candidates(&db, "w", dir.path(), 50).unwrap();
         assert_eq!(list.iter().map(|c| c.hash.clone()).collect::<Vec<_>>(), [hashes[2].clone(), hashes[1].clone()]);
         assert_eq!(candidates(&db, "other", dir.path(), 50).unwrap().len(), 3);
@@ -457,7 +504,10 @@ mod tests {
             schedule(&db, "w", id, Some(now_ms() + 60_000)).unwrap();
         }
         fail_scheduled(&db, "w", a, "LinkedIn is not connected").unwrap();
-        assert_eq!((get(&db, "w", a).unwrap().status.as_str(), get(&db, "w", a).unwrap().error.as_str()), ("failed", "LinkedIn is not connected"));
+        assert_eq!(
+            (get(&db, "w", a).unwrap().status.as_str(), get(&db, "w", a).unwrap().error.as_str()),
+            ("failed", "LinkedIn is not connected")
+        );
         assert_eq!(unschedule_all(&db).unwrap(), 1);
         let p = get(&db, "w", b).unwrap();
         assert_eq!((p.status.as_str(), p.scheduled_at), ("approved", None), "still approved, no longer scheduled");

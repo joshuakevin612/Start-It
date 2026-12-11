@@ -8,7 +8,8 @@
 //! with `Authorization: Bearer <read-write token>`, `x-api-version` and `x-vercel-blob-store-id`.
 //! The token comes from the OS keychain and never appears in an error message.
 use reqwest::Url;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use startit_core::db::Db;
 use startit_core::{Error, Result};
 use std::time::Duration;
 
@@ -21,6 +22,26 @@ const MAX_PAGES: usize = 100;
 /// Keychain id for a venture's Blob store token.
 pub fn token_key(venture_id: &str) -> String {
     format!("service:vercel-blob:{venture_id}")
+}
+
+/// The private store StartIt created for a venture's landing page (not a secret: ids and names only).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LeadStore {
+    pub id: String,
+    pub name: String,
+    pub project_id: String,
+}
+
+fn store_setting(venture_id: &str) -> String {
+    format!("landing.blob_store:{venture_id}")
+}
+
+pub fn saved_store(db: &Db, venture_id: &str) -> Result<Option<LeadStore>> {
+    Ok(db.setting(&store_setting(venture_id))?.and_then(|s| serde_json::from_str(&s).ok()))
+}
+
+pub fn save_store(db: &Db, venture_id: &str, store: &LeadStore) -> Result<()> {
+    db.set_setting(&store_setting(venture_id), &serde_json::to_string(store).unwrap_or_default())
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq)]
@@ -45,6 +66,8 @@ struct ListPage {
 pub struct BlobClient {
     base: String,
     token: String,
+    /// Set when `token` is a short-lived Vercel OIDC token, which does not name its store.
+    store: Option<String>,
     http: reqwest::Client,
 }
 
@@ -66,10 +89,21 @@ impl BlobClient {
             .timeout(Duration::from_secs(30))
             .build()
             .map_err(|e| Error::Service(e.to_string()))?;
-        Ok(Self { base: base.trim_end_matches('/').to_string(), token, http })
+        Ok(Self { base: base.trim_end_matches('/').to_string(), token, store: None, http })
+    }
+
+    /// A client that signs in with a store's OIDC token (as the `@vercel/blob` SDK does on Vercel)
+    /// instead of a read-write token. `store_id` is `store_<id>` or the bare id.
+    pub fn with_store(mut self, store_id: &str) -> Self {
+        let id = store_id.trim().trim_start_matches("store_");
+        self.store = Some(id.to_string()).filter(|s| !s.is_empty());
+        self
     }
 
     fn store_id(&self) -> Option<&str> {
+        if let Some(id) = &self.store {
+            return Some(id);
+        }
         // Tokens look like vercel_blob_rw_<storeId>_<secret>.
         self.token.strip_prefix("vercel_blob_rw_").and_then(|r| r.split('_').next()).filter(|s| !s.is_empty())
     }
@@ -104,6 +138,18 @@ impl BlobClient {
             429 => format!("Vercel Blob is rate limiting requests while {what}; try again in a minute."),
             _ => self.scrub(&format!("Vercel Blob answered HTTP {status} while {what}: {detail}")),
         })
+    }
+
+    /// Ask for one blob to see whether Vercel accepts the token. Ok(true): accepted. Ok(false):
+    /// Vercel could not be asked, so nothing is known. Err: Vercel refused the token.
+    pub async fn check(&self) -> Result<bool> {
+        let mut url = Url::parse(&self.base).map_err(|e| Error::Invalid(e.to_string()))?;
+        url.query_pairs_mut().append_pair("limit", "1").append_pair("prefix", LEAD_PREFIX);
+        match self.headers(self.http.get(url)).send().await {
+            Ok(r) if r.status().is_success() => Ok(true),
+            Ok(r) if matches!(r.status().as_u16(), 401 | 403) => Err(self.failed("checking the token", r).await),
+            _ => Ok(false),
+        }
     }
 
     /// Every blob under `prefix`, following pagination.
@@ -245,6 +291,25 @@ mod tests {
         assert!(client.download(&evil).await.unwrap_err().to_string().contains("refusing"));
         assert!(BlobClient::new("http://example.com", TOKEN).is_err());
         assert!(BlobClient::new(DEFAULT_API, " ").is_err());
+    }
+
+    #[tokio::test]
+    async fn an_oidc_token_names_its_store_in_the_header() {
+        let (url, log) = http_server(|path, _| path.starts_with("/?").then(|| (200, "application/json", vec![], b"{\"blobs\":[]}".to_vec()))).await;
+        let client = BlobClient::new(&url, "oidc.jwt.value").unwrap().with_store("store_AbC123");
+        assert!(client.list(LEAD_PREFIX).await.unwrap().is_empty());
+        let seen = log.lock().unwrap().join("\n").to_ascii_lowercase();
+        assert!(seen.contains("x-vercel-blob-store-id: abc123") && seen.contains("authorization: bearer oidc.jwt.value"), "{seen}");
+    }
+
+    #[test]
+    fn the_created_store_is_remembered_per_venture() {
+        let db = Db::open_in_memory().unwrap();
+        assert_eq!(saved_store(&db, "v1").unwrap(), None);
+        let s = LeadStore { id: "store_1".into(), name: "site-leads".into(), project_id: "prj_1".into() };
+        save_store(&db, "v1", &s).unwrap();
+        assert_eq!(saved_store(&db, "v1").unwrap(), Some(s));
+        assert_eq!(saved_store(&db, "v2").unwrap(), None);
     }
 
     #[tokio::test]

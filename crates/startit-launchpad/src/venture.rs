@@ -277,9 +277,12 @@ pub fn delete(db: &Db, id: &str) -> Result<()> {
         "DELETE FROM landing_revisions WHERE page_id IN (SELECT id FROM landing_pages WHERE venture_id=?1)",
         [id],
     )?;
+    tx.execute("DELETE FROM lead_events WHERE lead_id IN (SELECT id FROM leads WHERE venture_id=?1)", [id])?;
     for table in [
         "landing_pages",
         "leads",
+        "handled_signups",
+        "testimonials",
         "cofounder_messages",
         "war_room_reports",
         "spark_turns",

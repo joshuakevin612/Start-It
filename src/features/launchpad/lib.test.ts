@@ -4,7 +4,7 @@ import { liftoff, readableOn, splitLines, splitUrls, staleMessage, timeAgo } fro
 describe("staleMessage", () => {
   it("names the versions and the changed fields", () => {
     const text = staleMessage({ kind: "war_room", built_on: 3, current: 5, changed: ["pricing", "target_customer"] }, "report");
-    expect(text).toBe("This report was built on brief v3; the brief is now v5. Changed: pricing, target customer.");
+    expect(text).toBe("This report was built on brief v3, but your brief is now v5 (changed: pricing, target customer). It may be out of date: make a new one when you are ready.");
   });
 });
 

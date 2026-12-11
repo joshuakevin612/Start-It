@@ -7,6 +7,11 @@ fn entry(id: &str) -> Result<keyring::Entry> {
     Ok(keyring::Entry::new(SERVICE, id)?)
 }
 
+/// Keychain id of the optional backup key that goes with `id`.
+pub fn backup_id(id: &str) -> String {
+    format!("{id}:backup")
+}
+
 pub fn set(id: &str, key: &str) -> Result<()> {
     Ok(entry(id)?.set_password(key)?)
 }

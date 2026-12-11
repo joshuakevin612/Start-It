@@ -97,10 +97,26 @@ await send("Runtime.enable");
 await send("Log.enable");
 await send("Page.enable");
 problems.length = 0; // enabling replays old log entries; only count this run's
+// Pretend this is the very first launch: Start here is shown and every help box is open.
+await page(`localStorage.clear()`);
 await send("Page.reload");
 await new Promise((r) => setTimeout(r, 1500));
 
+// Chromium only sends window focus events to a focused window; a test run may not have one.
+const focus = () => page(`window.dispatchEvent(new Event("focus"))`);
+
+await until(`!!document.querySelector(".start [data-step]")`, "Start here page");
+check(await page(`document.querySelector(".rail > button").textContent.trim() === "Start here"`), "Start here is the first item on the rail");
+check(await page(`document.querySelectorAll(".start [data-step]").length === 8`), "Start here lists the eight steps");
+await until(`document.querySelector('.start [data-step="folder"]')?.dataset.done === "true"`, "folder step read from real state");
+check(true, "Start here ticks 'Open a project folder' because a folder really is open");
+check(await page(`document.querySelector('.start [data-step="publish"]').dataset.done !== "true"`), "Start here does not claim a page was published");
+await until(`document.querySelector('.start [data-step="key"]').dataset.done !== "null"`, "key step read");
+check(await page(`!!document.querySelector('.start .howto [aria-expanded="true"]')`), "Start here help box is open on first launch");
+check(await page(`document.querySelector('.start .howto').innerText.includes("What this is") && document.querySelector('.start .howto').innerText.includes("How to use it")`), "help box has 'What this is' and 'How to use it'");
+await click(".rail button", "Files");
 await until(sees("hello.ts"), "file tree");
+check(await page(`!!document.querySelector('aside [data-howto="files"]')`), "Files page shows its help box");
 check(true, "workspace restored and file tree listed");
 
 await click(".row-main", "hello.ts");
@@ -116,7 +132,7 @@ for (const type of ["keyDown", "keyUp"])
 await until(`!document.querySelector(".tab.active").textContent.includes("●")`, "save");
 check(readFileSync(join(repo, "hello.ts"), "utf8").startsWith("// typed by e2e"), "Ctrl+S writes to disk");
 
-await click(".tab-add", "+ Terminal");
+await click(".tab-add", "New terminal");
 await until(`!!document.querySelector(".xterm-rows")`, "terminal");
 await new Promise((r) => setTimeout(r, 4000));
 await page(`document.querySelector(".xterm-helper-textarea").focus()`);
@@ -131,21 +147,24 @@ check(
 );
 
 await click(".rail button", "Git");
+await focus();
 await until(sees("from-terminal.txt"), "git status");
+check(await page(`!!document.querySelector('aside [data-howto="git"]')`), "Git page shows its help box");
 for (const file of ["hello.ts", "from-terminal.txt"]) {
-  await page(`document.querySelector('[aria-label="Stage ${file}"]').click()`);
-  await until(`!!document.querySelector('[aria-label="Unstage ${file}"]')`, `stage ${file}`);
+  await page(`document.querySelector('[aria-label="Include in the next version: ${file}"]').click()`);
+  await until(`!!document.querySelector('[aria-label="Remove from the next version: ${file}"]')`, `stage ${file}`);
 }
 await page(`(() => {
   const box = document.querySelector("aside textarea");
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(box, "e2e commit");
   box.dispatchEvent(new Event("input", { bubbles: true }));
 })()`);
-await click("button.primary", "Commit 2 files");
+await click("button.primary", "Save a version with 2 files");
 await until(sees("e2e commit"), "history");
 check(git("log", "--format=%s").trim() === "e2e commit", "commit from the Git panel");
 
 await click(".rail button", "Search");
+check(await page(`!!document.querySelector('aside [data-howto="search"]')`), "Search page shows its help box");
 await page(`(() => {
   const box = document.querySelector("aside input");
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(box, "greeting");
@@ -192,14 +211,14 @@ await page(`(() => {
   box.dispatchEvent(new Event("input", { bubbles: true }));
 })()`);
 await click("aside.right button", "Send");
-await until(sees("Review as new hello.ts"), "model reply");
+await until(sees("Show this as a change to hello.ts"), "model reply");
 check(true, "chat streams a reply after falling back from an unreachable provider");
 const before = readFileSync(join(repo, "hello.ts"), "utf8");
-await click(".code button", "Review as new hello.ts");
-await until(sees("Approve and apply"), "diff review");
+await click(".code button", "Show this as a change to hello.ts");
+await until(sees("Apply this change to the file"), "diff review");
 check(readFileSync(join(repo, "hello.ts"), "utf8") === before, "nothing is written before approval");
-await click(".diff-bar button", "Approve and apply");
-await until(sees("Applied edit to hello.ts"), "apply");
+await click(".diff-bar button", "Apply this change to the file");
+await until(sees("Changed hello.ts as suggested"), "apply");
 check(readFileSync(join(repo, "hello.ts"), "utf8").includes("hi from the model"), "approved edit is written");
 await removeProviders();
 await ipc("chat_clear", { workspaceId: (await ipc("workspace_last")).id });
@@ -207,11 +226,12 @@ model.close();
 
 // A kept editor model must not show stale text after the file changed behind a diff view.
 await click(".rail button", "Git");
-await until(`!!document.querySelector('.row-main[title="hello.ts"]')`, "changed file");
-await page(`document.querySelector('.row-main[title="hello.ts"]').click()`);
+await focus();
+await until(`!!document.querySelector('.row-main[title^="hello.ts"]')`, "changed file");
+await page(`document.querySelector('.row-main[title^="hello.ts"]').click()`);
 await until(`!!document.querySelector(".monaco-diff-editor")`, "diff view");
 writeFileSync(join(repo, "hello.ts"), "export const greeting = 'changed outside';\n");
-await page(`document.querySelector('[aria-label="Refresh"]').click()`);
+await page(`document.querySelector('[aria-label="Check again for changes"]').click()`);
 await new Promise((r) => setTimeout(r, 1500));
 await page(`[...document.querySelectorAll(".tab button")].find((b) => b.textContent.trim() === "hello.ts").click()`);
 await until(
@@ -221,14 +241,22 @@ await until(
 check(true, "editor shows outside changes after a diff view");
 
 await click(".rail button", "Audit");
-await until(sees("Hash chain is intact."), "audit verification");
+await until(sees("Record check passed"), "audit verification");
+check(await page(`!!document.querySelector('[data-howto="audit"]')`), "Audit page shows its help box");
 check(await page(sees("git.commit")), "audit log records the commit and verifies");
 check(await page(sees("file.write (approved by user)")), "audit log records the approved assistant edit");
 
 await click(".rail button", "Settings");
-await until(sees("Model providers"), "settings");
+await until(sees("AI keys and accounts"), "settings");
+check(await page(`!!document.querySelector('[data-howto="settings"]')`), "Settings page shows its help box");
 check(true, "settings page loads");
+await click(".rail button", "Keys");
+await until(sees("Add an AI account"), "keys page");
+check(await page(`!!document.querySelector('[data-howto="keys"]')`), "Keys page shows its help box");
+check(true, "keys page loads (where model providers are added)");
 await click(".rail button", "Files");
+
+const settle = () => new Promise((r) => setTimeout(r, 1500));
 
 // Phase 2: a stand-in agent CLI that behaves like a real one, driven through the UI.
 const field = (label) =>
@@ -267,25 +295,27 @@ Set-Content agent-finished.txt yes
 );
 
 await click(".rail button", "Agents");
-await until(sees("No Bays running."), "agents view");
+await until(sees("No Bay is open yet."), "agents view");
+check(await page(`!!document.querySelector('[data-howto="agents-bays"]')`), "Bays shows its help box");
 await click(".agents .tab button", "Squad");
-await fill("Test command", "if exist done.txt (exit /b 0) else (exit /b 1)");
+check(await page(`!!document.querySelector('[data-howto="agents-squad"]')`), "Squad shows its help box");
+await fill("Command that checks your project", "if exist done.txt (exit /b 0) else (exit /b 1)");
 await click(".agents button", "Save");
-await click(".agents button", "Install git hooks");
-await until(sees("Git hooks installed"), "hooks");
+await click(".agents button", "Install the safety checks");
+await until(sees("Safety checks installed"), "hooks");
 check(existsSync(join(repo, ".git", "hooks", "pre-commit")), "git hooks installed");
-await fill("Title", "make done.txt");
-await fill("Agent (optional)", "worker");
-await click(".agents button", "Add task");
+await fill("What needs doing", "make done.txt");
+await fill("Which helper (optional)", "worker");
+await click(".agents button", "Add this task");
 await until(sees("make done.txt"), "task row");
 const taskId = (await agentState()).tasks[0].id;
 
 await click(".agents .tab button", "Bays");
-await fill("Agent CLI", "Custom");
-await fill("Command", "./agent.ps1");
-await fill("Bay name", "worker");
-await fill("First prompt", `please do task ${taskId}`);
-await click(".agents button", "Open Bay");
+await fill("AI helper", "Custom");
+await fill("Program to start", "./agent.ps1");
+await fill("Name for this Bay", "worker");
+await fill("First instruction", `please do task ${taskId}`);
+await click(".agents button", "Open a Bay");
 await until(`!!document.querySelector(".bay .xterm-rows")`, "bay terminal");
 check((await appears("got-prompt.txt")).includes(`please do task ${taskId}`), "prompt typed once the CLI was ready");
 
@@ -302,6 +332,7 @@ check((await agentState()).claims.length === 0, "no claims left behind");
 
 await click(".agents .tab button", "Inbox");
 await until(sees("work finished"), "relay message");
+check(await page(`!!document.querySelector('[data-howto="agents-inbox"]')`), "Inbox shows its help box");
 check(true, "relay message from the agent is shown");
 await click(".agents button", "Approve");
 check((await appears("agent-finished.txt")).includes("yes"), "agent continued after approval");
@@ -347,6 +378,7 @@ await ipc("schedule_add", {
   },
 });
 await click(".agents .tab button", "Schedules");
+check(await page(`!!document.querySelector('[data-howto="agents-schedules"]')`), "Schedules shows its help box");
 check((await appears("scheduled.txt")).includes("run the 'nightly' check"), "scheduled prompt ran in a new Bay");
 await until(sees("exited with code 0"), "schedule result");
 check(true, "schedule result is recorded");
@@ -363,6 +395,9 @@ await click(".rail button", "Files");
 await page(`window.__TAURI_INTERNALS__.invoke("emergency_stop")`);
 check((await agentState()).bays.length === 0, "emergency stop clears every Bay");
 check((await page(`window.__TAURI_INTERNALS__.invoke("pty_list")`)).length === 0, "emergency stop ends every terminal");
+await settle();
+check(await page(`!!document.querySelector('[data-howto="terminal"]')`), "terminal panel explains itself when none is open");
+check(await page(`document.querySelector(".stop").title.length > 10 && document.querySelector("footer").innerText.includes("Terminal")`), "footer buttons have plain labels");
 
 const shot = await send("Page.captureScreenshot", { format: "png" });
 const image = join(tmpdir(), "startit-e2e.png");

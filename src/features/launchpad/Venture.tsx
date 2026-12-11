@@ -9,6 +9,8 @@ import {
   type SparkTurn,
   type Venture,
 } from "../../ipc/launchpad";
+import HowTo from "../../components/HowTo";
+import Term from "../../components/Term";
 import { useStore } from "../../store";
 import { Busy, List, ProviderNotice, Section, useJob } from "./common";
 import { fieldLabel, splitLines, staleMessage, timeAgo, TOPIC_LABELS } from "./lib";
@@ -57,13 +59,13 @@ export default function VenturePage({ venture }: { venture: Venture }) {
     const v = await job.run((rid) => launchpadApi.sparkStart(id, rid, idea));
     if (v) {
       setIdea("");
-      say("Brief v1 created from your idea");
+      say("Your brief (version 1) is written from your idea");
       await load();
     }
   }
   async function next() {
     const t = await job.run((rid) => launchpadApi.sparkNext(id, rid));
-    if (t === null) say("Nothing important is missing from the brief right now");
+    if (t === null) say("Nothing important is missing from your brief right now");
     await load();
   }
   async function answer(decision: "accept" | "modify" | "reject") {
@@ -72,14 +74,14 @@ export default function VenturePage({ venture }: { venture: Venture }) {
     if (r) {
       setModifying(false);
       setOwn("");
-      say(r.brief ? `Brief updated to v${r.brief.version}` : decision === "reject" ? "Question rejected; brief unchanged" : "Answer recorded; the brief did not change");
+      say(r.brief ? `Brief updated to version ${r.brief.version}` : decision === "reject" ? "Skipped that question. Your brief did not change." : "Answer recorded. Your brief did not change.");
       await load();
     }
   }
   async function save() {
     try {
       const r = await launchpadApi.saveBrief(id, { ...draft, open_questions: splitLines(questions) });
-      say(r.changed ? `Saved as brief v${r.version.version}` : "Nothing changed");
+      say(r.changed ? `Saved as version ${r.version.version} of your brief` : "Nothing was different, so nothing was saved");
       await load();
     } catch (e) {
       fail(e);
@@ -93,6 +95,20 @@ export default function VenturePage({ venture }: { venture: Venture }) {
   return (
     <>
       <h2>{venture.name}</h2>
+      <HowTo
+        id="venture"
+        what={
+          <>
+            Your idea, written down. A <Term k="spark">Spark Session</Term> is a friendly interview: you describe your idea, the AI asks questions, and it writes your <Term k="brief">founder brief</Term> from your answers. The brief is used by the War Room, the Cofounder and the landing page.
+          </>
+        }
+        steps={[
+          "Under “Spark Session”, describe your idea in a few sentences and click “Write my brief”.",
+          "Then click “Ask me the next question”. For each question, click Accept to take the suggested answer, Change it to write your own, or Skip it.",
+          "Read your brief further down. You can edit any box and click “Save my changes” (older versions are kept).",
+          "When you are happy, go to War Room in the left bar to have your idea reviewed.",
+        ]}
+      />
       {state?.stale.map((s) => (
         <p key={s.kind} className="lp-banner" role="status">
           {staleMessage(s, s.kind === "war_room" ? "War Room report" : "landing page")}
@@ -104,50 +120,50 @@ export default function VenturePage({ venture }: { venture: Venture }) {
         {!latest ? (
           <>
             <p className="hint">
-              Describe the idea in your own words. The model turns only what you say into a structured brief and lists what is still unknown. Nothing is invented.
+              Describe your idea in your own words. The AI turns only what you say into a brief and lists what is still unknown. Nothing is made up.
             </p>
-            <textarea rows={5} value={idea} placeholder="For example: an invoicing app for independent plumbers…" onChange={(e) => setIdea(e.target.value)} />
+            <textarea rows={5} value={idea} placeholder="For example: an invoicing app for independent plumbers, who hate paperwork…" onChange={(e) => setIdea(e.target.value)} />
             <div className="actions lp-row">
               <button className="primary" disabled={job.busy || idea.trim().length < 10} onClick={() => void start()}>
-                Build my brief
+                Write my brief
               </button>
               <Busy busy={job.busy} cancel={job.cancel} label="Reading your idea… " />
             </div>
           </>
         ) : (
           <>
-            <div className="lp-chips" aria-label="Topics covered">
+            <div className="lp-chips" aria-label="Topics your brief covers">
               {state?.topics.map((t) => (
-                <span key={t.topic} className={`lp-chip ${t.covered ? "ok" : ""}`} title={t.covered ? "Covered in the brief" : `Thin: ${t.missing.map(fieldLabel).join(", ")}`}>
+                <span key={t.topic} className={`lp-chip ${t.covered ? "ok" : ""}`} title={t.covered ? "Your brief covers this" : `Still thin: ${t.missing.map(fieldLabel).join(", ")}`}>
                   {t.covered ? "✓ " : "○ "}
                   {TOPIC_LABELS[t.topic] ?? t.topic}
                 </span>
               ))}
             </div>
-            <p className="hint">A topic counts as covered when its brief fields are filled in. This is computed from the brief, not by the model.</p>
+            <p className="hint">A topic is ticked when its boxes in your brief are filled in. StartIt counts this itself; the AI does not decide it.</p>
             {pending ? (
               <div className="lp-card">
-                <small className="hint">{TOPIC_LABELS[pending.topic] ?? pending.topic} · asked by {pending.model}</small>
+                <small className="hint">{TOPIC_LABELS[pending.topic] ?? pending.topic} · asked by the AI ({pending.model})</small>
                 <p className="lp-q">{pending.question}</p>
                 {pending.suggestion && (
                   <p>
-                    <strong>Suggested answer</strong> <span className="hint">(a model guess, not a fact until you accept it)</span>
+                    <strong>Suggested answer</strong> <span className="hint">(the AI's guess, not a fact until you accept it)</span>
                     <br />
                     {pending.suggestion}
                   </p>
                 )}
-                {modifying && <textarea rows={3} value={own} placeholder="Your answer" onChange={(e) => setOwn(e.target.value)} />}
+                {modifying && <textarea rows={3} value={own} placeholder="Write your own answer" onChange={(e) => setOwn(e.target.value)} />}
                 <div className="actions lp-row">
                   {!modifying ? (
                     <>
                       <button className="primary" disabled={job.busy || !pending.suggestion} onClick={() => void answer("accept")}>
-                        Accept
+                        Accept this answer
                       </button>
                       <button disabled={job.busy} onClick={() => { setModifying(true); setOwn(pending.suggestion); }}>
-                        Modify
+                        Change it
                       </button>
                       <button disabled={job.busy} onClick={() => void answer("reject")}>
-                        Reject
+                        Skip this question
                       </button>
                     </>
                   ) : (
@@ -156,7 +172,7 @@ export default function VenturePage({ venture }: { venture: Venture }) {
                         Save my answer
                       </button>
                       <button disabled={job.busy} onClick={() => setModifying(false)}>
-                        Back
+                        Go back
                       </button>
                     </>
                   )}
@@ -176,7 +192,7 @@ export default function VenturePage({ venture }: { venture: Venture }) {
       </Section>
 
       <Section title="Founder brief" aside={<span className="hint">{latest ? `v${latest.version}: ${latest.reason}` : "no brief yet"}</span>}>
-        <p className="hint">This is the single source of truth for the War Room, Cofounder and landing page. Saving an edit creates a new version.</p>
+        <p className="hint">This is the one place everything else is built from: the War Room, Cofounder and landing page all read it. You can edit any box. Saving keeps the old version, so nothing is lost.</p>
         <div className="lp-form">
           {BRIEF_FIELDS.map((f) => (
             <label key={f} className={LONG.has(f) ? "wide" : undefined}>
@@ -189,30 +205,30 @@ export default function VenturePage({ venture }: { venture: Venture }) {
             </label>
           ))}
           <label className="wide">
-            Open questions (one per line)
+            Things you still need to find out (one per line)
             <textarea rows={3} value={questions} onChange={(e) => setQuestions(e.target.value)} />
           </label>
         </div>
         <div className="actions lp-row">
           <button className="primary" disabled={!dirty} onClick={() => void save()}>
-            Save as new version
+            Save my changes
           </button>
           <button disabled={!dirty} onClick={() => void load()}>
-            Discard changes
+            Undo my edits
           </button>
         </div>
       </Section>
 
-      <Section title="Version history">
+      <Section title="Earlier versions of your brief">
         {history.length === 0 ? (
-          <p className="hint">No versions yet.</p>
+          <p className="hint">No brief yet. Describe your idea in the Spark Session above to create the first version.</p>
         ) : (
           <table>
             <thead>
               <tr>
                 <th>Version</th>
                 <th>When</th>
-                <th>Reason</th>
+                <th>Why it changed</th>
                 <th />
               </tr>
             </thead>
@@ -223,7 +239,7 @@ export default function VenturePage({ venture }: { venture: Venture }) {
                   <td>{timeAgo(v.at)}</td>
                   <td>{v.reason}</td>
                   <td>
-                    <button onClick={() => void showDiff(v)}>What changed</button>
+                    <button onClick={() => void showDiff(v)}>Show what changed</button>
                   </td>
                 </tr>
               ))}
@@ -234,7 +250,7 @@ export default function VenturePage({ venture }: { venture: Venture }) {
           <div className="lp-card">
             <strong>Changes in v{diff.version}</strong>
             {diff.changes.length === 0 ? (
-              <p className="hint">{diff.version <= 1 ? "First version." : "No field changes."}</p>
+              <p className="hint">{diff.version <= 1 ? "This is the first version." : "No box was different."}</p>
             ) : (
               diff.changes.map((c) => (
                 <div key={c.field} className="lp-diff">
@@ -248,12 +264,12 @@ export default function VenturePage({ venture }: { venture: Venture }) {
         )}
       </Section>
 
-      <Section title="Interview decisions">
+      <Section title="Your answers so far">
         <List
           items={turns
             .filter((t) => t.decision !== "pending")
             .map((t) => `[${TOPIC_LABELS[t.topic] ?? t.topic}] ${t.question} → ${t.decision}${t.answer ? `: ${t.answer}` : ""}`)}
-          empty="No questions answered yet."
+          empty="No question has been answered yet."
         />
       </Section>
     </>

@@ -54,7 +54,7 @@ export default function EditorArea({ theme }: { theme: "dark" | "light" }) {
               {baseName(t.path)}
               {isDirty(t) ? " ●" : ""}
             </button>
-            <button className="tab-close" title="Close" aria-label={`Close ${t.path}`} onClick={() => void close(t.key)}>
+            <button className="tab-close" title="Close this file" aria-label={`Close ${t.path}`} onClick={() => void close(t.key)}>
               ×
             </button>
           </div>
@@ -66,11 +66,16 @@ export default function EditorArea({ theme }: { theme: "dark" | "light" }) {
           <img src={logo} width={112} height={112} alt="" />
           <h2>START-IT</h2>
           {workspace ? (
-            <p>Open a file from the explorer, or start a terminal below.</p>
+            <p>
+              Click a file in the Files list on the left to edit it. Nothing is open right now.
+            </p>
           ) : (
-            <button className="primary" onClick={() => void openFolder()}>
-              Open a folder
-            </button>
+            <>
+              <p>Open the folder where your project lives to start. Not sure? Create an empty folder in Windows and open it.</p>
+              <button className="primary" onClick={() => void openFolder()}>
+                Open a project folder
+              </button>
+            </>
           )}
         </div>
       )}
@@ -100,13 +105,15 @@ export default function EditorArea({ theme }: { theme: "dark" | "light" }) {
       {tab?.kind === "diff" && (
         <>
           <div className="diff-bar">
-            <span>{tab.title}</span>
+            <span title="Left: the file now. Right: how it would look after the change.">
+              {tab.title} — left is now, right is after the change
+            </span>
             {tab.proposal && (
               <span className="actions">
                 <button className="primary" onClick={() => void applyProposal(tab.key)}>
-                  Approve and apply
+                  Apply this change to the file
                 </button>
-                <button onClick={() => void close(tab.key)}>Reject</button>
+                <button onClick={() => void close(tab.key)}>Do not apply</button>
               </span>
             )}
           </div>

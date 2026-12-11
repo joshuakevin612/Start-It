@@ -1,0 +1,29 @@
+/** Turns the raw error text from the backend into one plain sentence, keeping the original as "details". */
+export type PlainError = { message: string; details: string | null };
+
+const RULES: [RegExp, string][] = [
+  [/changed on disk/i, "That file was changed by something else while you had it open."],
+  [/not a git repo|not a repository/i, "This folder is not tracked by Git yet. Open the Git page and click \"Start saving versions\"."],
+  [/401|403|unauthori[sz]ed|forbidden|invalid api key|incorrect api key|authentication|refused the (token|key)/i,
+    "The service did not accept your key or token. It may be wrong, expired or out of credit. Check it on the Keys page."],
+  [/429|rate limit|too many requests|quota|insufficient/i, "The service says you have made too many requests or run out of credit. Wait a minute, or check your account."],
+  [/no (ai |model )?provider|no provider|not configured|no api key|no key/i, "No AI key is added yet. Add one on the Keys page."],
+  [/timed? ?out|timeout/i, "The request took too long. Check your internet connection and try again."],
+  [/error sending request|dns|connection (refused|reset|closed)|network|unreachable|could not connect|failed to connect/i,
+    "StartIt could not reach the internet or the service. Check your connection and try again."],
+  [/outside the (workspace|folder)|escapes|path.*(not allowed|jail)/i, "StartIt only works inside the project folder you opened, and that path is outside it."],
+  [/permission denied|access is denied|os error 5\b/i, "Windows did not allow that. The file or folder may be open in another program."],
+  [/no such file|not found.*(file|path)|os error 2\b|cannot find the (file|path)/i, "StartIt could not find that file or folder. It may have been moved or deleted."],
+  [/claim/i, "Another agent has those files locked right now. Wait for it to finish, or release its lock on the Squad page."],
+];
+
+const TECHNICAL = /os error|\{|\}|\bhttp\b|status|0x[0-9a-f]+|panick|invoke|\\\\|stack|\bat \w+::|error:|exception|undefined|null\b/i;
+
+export function plainError(raw: unknown): PlainError {
+  const text = String(raw ?? "").trim();
+  if (!text) return { message: "Something went wrong.", details: null };
+  for (const [pattern, message] of RULES) if (pattern.test(text)) return { message, details: text };
+  // Already a short, readable sentence written for people: show it as it is.
+  if (text.length <= 160 && !TECHNICAL.test(text) && !text.includes("\n")) return { message: text, details: null };
+  return { message: "That did not work. StartIt could not finish what you asked.", details: text };
+}

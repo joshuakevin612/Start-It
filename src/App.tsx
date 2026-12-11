@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import logo from "./assets/logo.png";
 import { useEffect, useState, type FormEvent } from "react";
@@ -8,15 +9,19 @@ import DevopsPage, { DEVOPS_VIEWS, type DevopsView } from "./features/devops";
 import LaunchpadPage, { LAUNCHPAD_VIEWS, type LaunchpadView } from "./features/launchpad";
 import EditorArea from "./features/Editor";
 import Explorer from "./features/Explorer";
+import ErrorLine from "./components/ErrorLine";
 import Git from "./features/Git";
+import Keys from "./features/Keys";
 import Search from "./features/Search";
 import Settings from "./features/Settings";
+import StartHere from "./features/StartHere";
 import Terminals from "./features/Terminals";
 import { api } from "./ipc";
+import { GOTO_EVENT } from "./nav";
 import { isDirty, useStore } from "./store";
 
 type Mode = "forge" | "launchpad";
-type View = "explorer" | "search" | "git" | "agents" | "settings" | "audit" | DevopsView | LaunchpadView;
+type View = "start" | "explorer" | "search" | "git" | "agents" | "keys" | "settings" | "audit" | DevopsView | LaunchpadView;
 const FORGE_VIEWS: { id: View; label: string }[] = [
   { id: "explorer", label: "Files" },
   { id: "search", label: "Search" },
@@ -24,7 +29,31 @@ const FORGE_VIEWS: { id: View; label: string }[] = [
   { id: "agents", label: "Agents" },
   ...DEVOPS_VIEWS,
 ];
+const START_VIEW: { id: View; label: string } = { id: "start", label: "Start here" };
+/** Plain explanations shown when you hover a button on the left bar. */
+const RAIL_HINTS: Record<string, string> = {
+  start: "A checklist from your idea to a published page",
+  explorer: "Browse and edit the files of your project",
+  search: "Find words inside your project's files",
+  git: "Saved versions of your project (Git)",
+  agents: "AI helpers that work on your project: windows, teams, approvals and schedules",
+  board: "Your to-do board for the project",
+  dashboard: "Numbers about your project, counted from real activity",
+  tests: "Check that your project still works",
+  deploy: "Put your website on the internet with Vercel",
+  shiplog: "Turn what you built into a post for LinkedIn",
+  venture: "Your idea written down, and the interview that builds it",
+  warroom: "Three AI reviewers challenge your idea",
+  cofounder: "Chat with an AI partner that knows your idea",
+  moodboard: "Collect the look of websites you like",
+  landing: "Write and publish your one-page website",
+  leads: "People who left their email on your page",
+  keys: "Add the keys and accounts StartIt needs",
+  settings: "Options for how StartIt runs",
+  audit: "A permanent record of everything StartIt did",
+};
 const SHARED_VIEWS: { id: View; label: string }[] = [
+  { id: "keys", label: "Keys" },
   { id: "settings", label: "Settings" },
   { id: "audit", label: "Audit" },
 ];
@@ -88,9 +117,13 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 
 export default function App() {
   const { workspace, git, error, notice, setWorkspace, fail, say, ask, refresh } = useStore();
-  const [view, setView] = useState<View>("explorer");
+  const [view, setView] = useState<View>(() => {
+    if (localStorage.getItem("startit.seenStart")) return "explorer";
+    localStorage.setItem("startit.seenStart", "1");
+    return "start";
+  });
   const [mode, setMode] = useState<Mode>("forge");
-  const views = [...(mode === "forge" ? FORGE_VIEWS : LAUNCHPAD_VIEWS), ...SHARED_VIEWS];
+  const views = [START_VIEW, ...(mode === "forge" ? FORGE_VIEWS : LAUNCHPAD_VIEWS), ...SHARED_VIEWS];
   const switchMode = (m: Mode) => {
     setMode(m);
     setView(m === "forge" ? "explorer" : LAUNCHPAD_VIEWS[0].id);
@@ -104,6 +137,18 @@ export default function App() {
   const [theme, setTheme] = useState<"dark" | "light">(() =>
     localStorage.getItem("startit.theme") === "dark" ? "dark" : "light",
   );
+
+  // Other pages ask to be taken somewhere (for example to the Keys page) with goTo().
+  useEffect(() => {
+    const go = (e: Event) => {
+      const target = (e as CustomEvent<string>).detail as View;
+      if (target === "start" || target === "keys" || target === "settings" || target === "audit") setView(target);
+      else if (isLaunchpad(target)) (setMode("launchpad"), setView(target));
+      else if (isDevops(target) || ["explorer", "search", "git", "agents"].includes(target)) (setMode("forge"), setView(target));
+    };
+    window.addEventListener(GOTO_EVENT, go);
+    return () => window.removeEventListener(GOTO_EVENT, go);
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -132,22 +177,30 @@ export default function App() {
     };
     window.addEventListener("focus", onFocus);
     window.addEventListener("keydown", onKey);
-    // Ask before closing the window with unsaved files.
+    // Closing hides to the tray (nothing is lost). A real quit asks first when there are unsaved files.
+    const confirmQuit = async () => {
+      if (useStore.getState().tabs.some(isDirty)) {
+        const go = await ask("Some files have changes you have not saved. If you quit now, those changes are lost. Quit anyway?", { confirmLabel: "Quit and lose changes" });
+        if (go === null) return;
+      }
+      await api.quitApp();
+    };
     const closing = getCurrentWindow().onCloseRequested(async (event) => {
-      if (!useStore.getState().tabs.some(isDirty)) return;
       event.preventDefault();
-      const go = await ask("You have unsaved changes. Quit anyway?", { confirmLabel: "Quit" });
-      if (go !== null) await getCurrentWindow().destroy();
+      if (await api.closeToTray().catch(() => false)) await api.hideWindow();
+      else await confirmQuit();
     });
+    const quitAsked = listen("app://quit-requested", () => void confirmQuit());
     return () => {
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("keydown", onKey);
       void closing.then((off) => off());
+      void quitAsked.then((off) => off());
     };
   }, [refresh, ask]);
 
   async function stop() {
-    const ok = await ask("Emergency stop: kill every terminal and agent, pause all schedules, reject open approvals and cancel model requests?", {
+    const ok = await ask("Stop everything now? This closes every terminal and AI helper, pauses all schedules, says no to every request waiting for approval and cancels any AI request in progress. Your files and saved work are not touched.", {
       confirmLabel: "Stop everything",
     });
     if (ok === null) return;
@@ -174,7 +227,7 @@ export default function App() {
             ))}
           </div>
           {views.map((v) => (
-            <button key={v.id} className={view === v.id ? "active" : ""} onClick={() => setView(v.id)}>
+            <button key={v.id} className={view === v.id ? "active" : ""} title={RAIL_HINTS[v.id]} onClick={() => setView(v.id)}>
               {v.id === "agents" && approvals > 0 ? `${v.label} (${approvals})` : v.label}
             </button>
           ))}
@@ -192,6 +245,8 @@ export default function App() {
         )}
 
         <main>
+          {view === "start" && <StartHere />}
+          {view === "keys" && <Keys />}
           {view === "settings" && <Settings />}
           {view === "audit" && <Audit />}
           {isDevops(view) && <DevopsPage view={view} />}
@@ -216,27 +271,27 @@ export default function App() {
 
       {error && (
         <div className="error" role="alert">
-          <span>{error}</span>
-          <button onClick={() => useStore.setState({ error: null })}>Dismiss</button>
+          <ErrorLine error={error} />
+          <button onClick={() => useStore.setState({ error: null })}>Close this message</button>
         </div>
       )}
 
       <footer>
-        <span>{git?.is_repo ? `⎇ ${git.branch} · ${git.changes.length} changed` : (workspace?.root ?? "No folder")}</span>
+        <span>{git?.is_repo ? `Branch ${git.branch} · ${git.changes.length} file${git.changes.length === 1 ? "" : "s"} changed since the last save` : (workspace?.root ?? "No project folder open")}</span>
         <span className="notice" role="status">
           {notice}
         </span>
         <span className="actions">
-          <button onClick={() => setShowTerminal((v) => !v)} title="Ctrl+`">
+          <button onClick={() => setShowTerminal((v) => !v)} title="Show or hide the terminal, a text window for typing commands (Ctrl+`)">
             Terminal
           </button>
-          <button onClick={() => setShowAssistant((v) => !v)} title="Ctrl+Shift+A">
+          <button onClick={() => setShowAssistant((v) => !v)} title="Show or hide the Assistant, an AI you can ask about your files (Ctrl+Shift+A)">
             Assistant
           </button>
           <button onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}>
             {theme === "dark" ? "Light theme" : "Dark theme"}
           </button>
-          <button className="stop" onClick={() => void stop()}>
+          <button className="stop" title="Stops every AI helper and terminal right away" onClick={() => void stop()}>
             Emergency stop
           </button>
         </span>

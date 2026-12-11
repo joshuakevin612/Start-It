@@ -12,6 +12,8 @@ use tokio_util::sync::CancellationToken;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(90);
+/// Waits before asking a provider again when it says it is overloaded (HTTP 503 or 529).
+const BUSY_DELAYS_MS: &[u64] = if cfg!(test) { &[10, 10] } else { &[3_000, 8_000] };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -109,6 +111,8 @@ struct Failure {
     message: String,
     /// Safe to try the next provider.
     retryable: bool,
+    /// The HTTP status when the provider answered with one.
+    status: Option<u16>,
 }
 
 pub fn save_provider(db: &Db, p: &Provider) -> Result<()> {
@@ -254,41 +258,124 @@ pub async fn chat(
         .build()
         .map_err(|e| Error::Model(e.to_string()))?;
     let mut failures = Vec::new();
-    for p in candidates.iter().filter(|p| p.enabled) {
-        let started = Instant::now();
-        let mut text = String::new();
-        let mut usage = Usage::default();
-        let result = tokio::select! {
-            r = attempt(&client, p, &key_for, req, emit, &mut text, &mut usage) => r,
-            _ = cancel.cancelled() => Err(Failure { message: "stopped by you".into(), retryable: false }),
-        };
-        match result {
-            Ok(truncated) => {
-                log_call(db, p, started, &usage, None)?;
-                emit(Event::Done {
-                    input_tokens: usage.input_tokens,
-                    output_tokens: usage.output_tokens,
-                    truncated,
-                });
-                return Ok(Outcome { text, model: p.model.clone() });
-            }
-            Err(f) => {
-                log_call(db, p, started, &usage, Some(&f.message))?;
-                let line = format!("{}: {}", p.label, f.message);
-                // Once text has reached the user, never silently re-run on another model.
-                if !f.retryable || !text.is_empty() {
-                    return Err(Error::Model(line));
+    'providers: for p in candidates.iter().filter(|p| p.enabled) {
+        // The optional backup key is tried once, only after the main key was refused.
+        let mut key_id = p.id.clone();
+        let mut on_backup = false;
+        let mut busy_waits = BUSY_DELAYS_MS.iter();
+        loop {
+            let started = Instant::now();
+            let mut text = String::new();
+            let mut usage = Usage::default();
+            let result = tokio::select! {
+                r = attempt(&client, p, &key_id, &key_for, req, emit, &mut text, &mut usage) => r,
+                _ = cancel.cancelled() => Err(Failure { message: "stopped by you".into(), retryable: false, status: None }),
+            };
+            match result {
+                Ok(truncated) => {
+                    log_call(db, p, started, &usage, None)?;
+                    emit(Event::Done {
+                        input_tokens: usage.input_tokens,
+                        output_tokens: usage.output_tokens,
+                        truncated,
+                    });
+                    return Ok(Outcome { text, model: p.model.clone() });
                 }
-                emit(Event::Fallback { from: p.label.clone(), reason: f.message });
-                failures.push(line);
+                Err(f) => {
+                    log_call(db, p, started, &usage, Some(&f.message))?;
+                    let refused = matches!(f.status, Some(401 | 403 | 429));
+                    if refused && !on_backup && text.is_empty() {
+                        let backup = crate::secrets::backup_id(&p.id);
+                        if key_for(&backup).ok().flatten().is_some() {
+                            on_backup = true;
+                            key_id = backup;
+                            emit(Event::Fallback { from: p.label.clone(), reason: "trying the backup key".into() });
+                            continue;
+                        }
+                    }
+                    // An overloaded service usually recovers within seconds: wait and ask again.
+                    if matches!(f.status, Some(503 | 529)) && text.is_empty() {
+                        if let Some(&ms) = busy_waits.next() {
+                            emit(Event::Fallback {
+                                from: p.label.clone(),
+                                reason: format!("the service is busy; trying again in {} s", ms.div_ceil(1000)),
+                            });
+                            tokio::select! {
+                                _ = tokio::time::sleep(Duration::from_millis(ms)) => continue,
+                                _ = cancel.cancelled() => return Err(Error::Model("stopped by you".into())),
+                            }
+                        }
+                    }
+                    let line = format!("{}: {}", p.label, f.message);
+                    // Once text has reached the user, never silently re-run on another model.
+                    if !f.retryable || !text.is_empty() {
+                        return Err(Error::Model(line));
+                    }
+                    emit(Event::Fallback { from: p.label.clone(), reason: f.message });
+                    failures.push(line);
+                    continue 'providers;
+                }
             }
         }
     }
     Err(Error::Model(if failures.is_empty() {
-        "no model provider is enabled; add one in Settings".into()
+        "no model provider is enabled; add one on the Keys page".into()
     } else {
         format!("every provider failed. {}", failures.join(" | "))
     }))
+}
+
+/// What a quick key check found out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyCheck {
+    /// The provider accepted the key.
+    Accepted,
+    /// The provider could not be asked (offline, or it has no such check); the key was not judged.
+    Unchecked,
+}
+
+/// Ask the provider to list its models, which costs nothing, to see whether it accepts `key`.
+/// Only a clear refusal (401/403) is an error; the key is sent to the provider's own address only.
+pub async fn check_key(p: &Provider, key: &str) -> Result<KeyCheck> {
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|e| Error::Model(e.to_string()))?;
+    match adapters::check_request(&client, p, key).send().await {
+        Ok(r) if r.status().is_success() => Ok(KeyCheck::Accepted),
+        Ok(r) if matches!(r.status().as_u16(), 401 | 403) => Err(Error::Invalid(format!(
+            "{} did not accept that key (HTTP {}). Check that you copied all of it, with no spaces.",
+            p.label,
+            r.status().as_u16()
+        ))),
+        _ => Ok(KeyCheck::Unchecked),
+    }
+}
+
+/// The models this provider offers to this key that can write text, for a pick list.
+pub async fn list_models(p: &Provider, key: Option<&str>) -> Result<Vec<String>> {
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(20))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|e| Error::Model(e.to_string()))?;
+    let response = adapters::models_request(&client, p, key)
+        .send()
+        .await
+        .map_err(|e| Error::Model(format!("could not reach {}: {}", p.label, e.without_url())))?;
+    let status = response.status();
+    let body = response.text().await.unwrap_or_default();
+    if !status.is_success() {
+        let mut detail: String = adapters::error_message(&body).chars().take(200).collect();
+        if let Some(k) = key.filter(|k| !k.is_empty()) {
+            detail = detail.replace(k, "[key]");
+        }
+        return Err(Error::Model(format!("{} would not list its models (HTTP {}). {detail}", p.label, status.as_u16())));
+    }
+    Ok(adapters::parse_models(p.kind, &body))
 }
 
 /// A whole reply from the user's enabled providers (with fallback), for features that
@@ -324,9 +411,11 @@ pub fn extract_json(text: &str) -> Result<serde_json::Value> {
 }
 
 /// One provider, one try. Ok(true) means the reply hit the token limit.
+#[allow(clippy::too_many_arguments)]
 async fn attempt<K>(
     client: &reqwest::Client,
     p: &Provider,
+    key_id: &str,
     key_for: &K,
     req: &ChatRequest,
     emit: &(dyn Fn(Event) + Send + Sync),
@@ -336,10 +425,10 @@ async fn attempt<K>(
 where
     K: Fn(&str) -> Result<Option<String>>,
 {
-    let retry = |message: String| Failure { message, retryable: true };
-    let key = key_for(&p.id).map_err(|e| retry(e.to_string()))?;
+    let retry = |message: String| Failure { message, retryable: true, status: None };
+    let key = key_for(key_id).map_err(|e| retry(e.to_string()))?;
     if key.is_none() && p.kind != Kind::OpenaiCompatible {
-        return Err(retry("no API key saved".into()));
+        return Err(retry("no API key saved; add one on the Keys page".into()));
     }
     let request = adapters::request(client, p, key.as_deref(), req);
     let response = tokio::time::timeout(IDLE_TIMEOUT, request.send())
@@ -355,7 +444,7 @@ where
         }
         let retryable =
             matches!(status.as_u16(), 401 | 403 | 404 | 408 | 429) || status.is_server_error();
-        return Err(Failure { message: format!("HTTP {} {detail}", status.as_u16()), retryable });
+        return Err(Failure { message: format!("HTTP {} {detail}", status.as_u16()), retryable, status: Some(status.as_u16()) });
     }
 
     let mut stream = response.bytes_stream();
