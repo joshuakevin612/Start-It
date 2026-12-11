@@ -34,10 +34,12 @@ export default function Settings() {
         ]}
       />
       <h2>Coding tools</h2>
-      <label className="check-line">
-        <input type="checkbox" checked={code.on} onChange={(e) => code.set(e.target.checked)} /> I write code: show the coding tools
+      <label className="switch-line">
+        <input type="checkbox" role="switch" className="switch" checked={code.on} onChange={(e) => code.set(e.target.checked)} />
+        <span className="switch-text">Developer mode</span>
+        <span className="switch-state">{code.on ? "On" : "Off"}</span>
       </label>
-      <p className="hint">Leave this off unless you build software yourself. It adds a Code area with a file editor, a terminal and AI coding helpers.</p>
+      <p className="hint">Turn this on only if you build software yourself. It adds a Code area with a file editor, a terminal and AI coding helpers.</p>
       <h2>Background running</h2>
       <label className="check">
         <input

@@ -1,6 +1,10 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import logo from "./assets/logo.png";
+import Starfield from "./Starfield";
+import Loader from "./Loader";
+import Buddy from "./Buddy";
+import Where from "./Where";
 import { useEffect, useState, type FormEvent } from "react";
 import Agents from "./features/agents/Agents";
 import Assistant from "./features/Assistant";
@@ -131,7 +135,7 @@ export default function App() {
   const [showTerminal, setShowTerminal] = useState(true);
   const [showAssistant, setShowAssistant] = useState(true);
   const [theme, setTheme] = useState<"dark" | "light">(() =>
-    localStorage.getItem("startit.theme") === "dark" ? "dark" : "light",
+    localStorage.getItem("startit.theme") === "light" ? "light" : "dark",
   );
 
   // Other pages ask to be taken somewhere (for example to the Keys page) with goTo().
@@ -213,18 +217,18 @@ export default function App() {
   const page = mode !== "forge" || !["explorer", "search", "git"].includes(view);
 
   return (
+    <>
+    <Starfield />
+    <Loader />
     <div className="app">
       <div className="workbench">
-        <nav className={mode === "forge" ? "rail code-rail" : "rail path-rail"}>
+        <nav className={mode === "forge" ? "rail code-rail path-rail" : "rail path-rail"}>
           <img className="brand" src={logo} width={34} height={34} alt="StartIt" />
           {codeMode && (
-            <div className="mode-switch" role="tablist" aria-label="Area">
-              {(["launchpad", "forge"] as const).map((m) => (
-                <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? "active" : ""} onClick={() => switchMode(m)}>
-                  {m === "forge" ? "Code" : "Business"}
-                </button>
-              ))}
-            </div>
+            <label className="switch-line rail-switch" title="Switch between the business side and the coding tools">
+              <input type="checkbox" role="switch" className="switch" checked={mode === "forge"} onChange={(e) => switchMode(e.target.checked ? "forge" : "launchpad")} />
+              <span className="switch-text">Developer mode</span>
+            </label>
           )}
           {mode === "forge" && <p className="rail-label">Developer area</p>}
           {mode === "forge" ? (
@@ -286,7 +290,7 @@ export default function App() {
       )}
 
       <footer>
-        <span>{mode !== "forge" ? "" : git?.is_repo ? `Branch ${git.branch} · ${git.changes.length} file${git.changes.length === 1 ? "" : "s"} changed since the last save` : (workspace?.root ?? "No project folder open")}</span>
+        <span>{mode !== "forge" ? <Where view={view} /> : git?.is_repo ? `Branch ${git.branch} · ${git.changes.length} file${git.changes.length === 1 ? "" : "s"} changed since the last save` : (workspace?.root ?? "No project folder open")}</span>
         <span className="notice" role="status">
           {notice}
         </span>
@@ -311,5 +315,7 @@ export default function App() {
       </footer>
       <Dialog />
     </div>
+    {mode !== "forge" && <Buddy />}
+    </>
   );
 }

@@ -55,6 +55,11 @@ export default function Landing({ venture }: { venture: Venture }) {
   useEffect(() => void load(), [load]);
 
   const dirty = useMemo(() => !!page && !!draft && JSON.stringify(page.content) !== JSON.stringify(draft), [page, draft]);
+  // The pop-up shadow around the preview takes the page's own accent colour, so it changes with every design.
+  const previewShade = useMemo(() => {
+    const accent = /--accent:\s*(#[0-9a-f]{3,8})/i.exec(html)?.[1];
+    return accent ? ({ "--shade": accent, borderColor: accent } as React.CSSProperties) : undefined;
+  }, [html]);
   const patch = (f: (d: LandingContent) => LandingContent) => setDraft((d) => (d ? f(structuredClone(d)) : d));
 
   async function generate() {
@@ -164,7 +169,7 @@ export default function Landing({ venture }: { venture: Venture }) {
           {dirty && <p className="hint">You have edits that are not saved. Save them or undo them before asking for a change in words.</p>}
 
           <Section title="Preview" aside={<span className="hint">The sign-up form is switched off in this preview.</span>}>
-            <iframe className="lp-preview" title="Landing page preview" sandbox="" srcDoc={html} />
+            <iframe className="lp-preview" title="Landing page preview" sandbox="" srcDoc={html} style={previewShade} />
           </Section>
 
           <More label="Edit the words myself">
