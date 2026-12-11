@@ -1,5 +1,9 @@
 .lp { display: flex; flex-direction: column; gap: 4px; }
-.lp h2 { margin: 12px 0 6px; }
+.lp h2 { margin: 28px 0 12px; }
+/* Headings inside a page are quieter than its title. */
+.page.lp .lp-section h2, .page.lp .lp-section-head h2 { font-size: 16px; }
+.lp-section { margin-top: 32px; }
+.lp-section .lp-section-head h2 { margin-top: 0; }
 .lp-picker { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
 .lp-picker label { display: grid; gap: 3px; min-width: 220px; }
 .lp-picker button { border-color: var(--line); }

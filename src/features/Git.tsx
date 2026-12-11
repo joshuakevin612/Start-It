@@ -135,7 +135,7 @@ export default function Git() {
         {log.length === 0 && <p className="hint pad">No version has been saved yet.</p>}
         {log.map((c) => (
           <div className="commit" key={c.hash} title={`${c.author}, ${new Date(c.at * 1000).toLocaleString()}`}>
-            <code>{c.hash}</code> {c.subject}
+            {c.subject}
           </div>
         ))}
       </div>

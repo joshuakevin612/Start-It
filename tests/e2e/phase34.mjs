@@ -327,7 +327,16 @@ await send("Page.enable");
 problems.length = 0; // enabling replays old log entries; only count this run's
 await send("Page.reload");
 await sleep(1500);
-await until(sees("Start here"), "app");
+await page(`localStorage.removeItem("startit.codeMode")`);
+await send("Page.reload");
+await sleep(1500);
+await until(sees("Find out if anyone wants your idea"), "app");
+check(await page(`!document.querySelector(".mode-switch") && !document.querySelector("footer").innerText.includes("Terminal") && document.querySelectorAll(".path-rail button[data-mark]").length === 5`), "Simple view: five steps in the menu and no coding tools");
+await page(`(window.__openAll = () => { window.__more = new MutationObserver(() => document.querySelectorAll("details.more:not([open])").forEach((d) => (d.open = true))); window.__more.observe(document.body, { subtree: true, childList: true }); })()`);
+await rail("Settings");
+await click(".page label.check-line", "I write code");
+await until(`!!document.querySelector(".mode-switch")`, "coding tools");
+await mode("Code");
 await rail("Files");
 await until(`!!document.querySelector(".row-main")`, "workspace tree");
 check((await ipc("workspace_last")).root === repo, "temp repository is the open workspace");
@@ -645,23 +654,24 @@ const ventureRow = () => query("SELECT id FROM ventures WHERE name=?", ventureNa
 
 await step("Venture and Spark Session", async () => {
   const before = problems.length;
-  await mode("Launchpad");
-  await until(all("Venture", "Leads"), "launchpad rail");
+  await mode("Business");
+  await until(all("Describe your idea", "Talk to people"), "path menu");
+  await rail("Describe your idea");
   await until(`!!document.querySelector(".lp-picker")`, "picker");
   await click(".lp-picker button", "New");
   await until(`!!document.querySelector(".dialog input")`, "name dialog");
   await setText(`document.querySelector(".dialog input")`, ventureName);
-  await click(".dialog button.primary", "Create");
+  await click(".dialog button.primary", "Save");
   await untilTrue(() => !!ventureRow(), "venture row");
   ventureId = ventureRow().id;
-  await until(`document.querySelector(".lp-picker select").selectedOptions[0]?.textContent === ${JSON.stringify(ventureName)}`, "venture selected");
+  await until(`localStorage.getItem("startit.launchpad.venture") === ${JSON.stringify(ventureId)}`, "venture selected");
   check(true, "Venture: a new venture is created and selected");
-  await until(sees("Write my brief"), "spark start");
+  await until(sees("Write it up"), "spark start");
   check(await page(`!document.querySelector(".lp .lp-notice.warn")`), "Venture: no 'no model provider' notice with a provider set up");
 
   await setText(`document.querySelector(".lp textarea")`, "An invoicing app for independent plumbers who hate paperwork.");
-  await click(".lp button", "Write my brief");
-  await until(sees("brief v1"), "brief v1", 30);
+  await click(".lp button", "Write it up");
+  await until(sees("saved version 1"), "brief v1", 30);
   const v1 = query("SELECT version,brief,reason FROM brief_versions WHERE venture_id=? ORDER BY version", ventureId);
   check(v1.length === 1 && JSON.parse(v1[0].brief).one_liner.includes("plumbers"), "Spark: idea becomes brief v1 (DB)");
   check(callsOf("spark_start").at(-1)?.user.includes("independent plumbers who hate paperwork"), "Spark: the model received the founder's own words");
@@ -671,7 +681,7 @@ await step("Venture and Spark Session", async () => {
   await until(sees("How will you charge plumbers?"), "question", 30);
   check(query("SELECT decision FROM spark_turns WHERE venture_id=?", ventureId).at(-1)?.decision === "pending", "Spark: the next question is stored as pending");
   await click(".lp button", "Accept");
-  await until(sees("brief v2"), "brief v2", 30);
+  await until(sees("saved version 2"), "brief v2", 30);
   const rows = query("SELECT version,brief,reason FROM brief_versions WHERE venture_id=? ORDER BY version", ventureId);
   check(rows.length === 2 && JSON.parse(rows[1].brief).revenue_model.includes("subscription") && rows[1].reason.startsWith("Spark answer"), "Spark: accepting the answer creates brief v2 (DB)");
   check(query("SELECT decision,answer FROM spark_turns WHERE venture_id=?", ventureId).at(-1)?.decision === "accepted", "Spark: the decision is recorded as accepted");
@@ -682,9 +692,9 @@ await step("Venture and Spark Session", async () => {
 
 await step("War Room", async () => {
   const before = problems.length;
-  await rail("War Room");
-  await until(sees("Run the War Room"), "war room");
-  await click(".lp button", "Run the War Room");
+  await rail("Test your idea");
+  await until(sees("Review my idea"), "idea review");
+  await click(".lp button", "Review my idea");
     await until(`!!document.querySelector(".lp-big")`, "score", 40);
   const expected = Math.round((SCORES.Skeptic + SCORES.Champion + SCORES.Operator) / 3);
   const shown = await page(`document.querySelector(".lp-big").textContent`);
@@ -698,7 +708,7 @@ await step("War Room", async () => {
 
 await step("Cofounder", async () => {
   const before = problems.length;
-  await rail("Cofounder");
+  await rail("Ask for advice");
   await until(`!!document.querySelector(".lp-chat textarea")`, "cofounder");
   await setText(`document.querySelector(".lp-chat textarea")`, "What should I do this week?");
   await click(".lp-chat button", "Send");
@@ -721,7 +731,7 @@ await step("Cofounder", async () => {
 
 await step("Moodboard", async () => {
   const before = problems.length;
-  await rail("Moodboard");
+  await rail("Choose a look");
   await until(sees("Sites to learn from"), "moodboard");
   const url = `http://127.0.0.1:${site.address().port}/`;
   await setText(field(".lp", "Name for this look"), "E2E reference");
@@ -745,7 +755,7 @@ await step("Moodboard", async () => {
 
 await step("Landing", async () => {
   const before = problems.length;
-  await rail("Landing");
+  await rail("Put your page online");
   await until(`[...document.querySelectorAll(".lp button")].some((b) => b.textContent.trim() === "Write the landing page")`, "landing");
   await setText(field(".lp", "Look of the page"), String(globalThis.profileId));
   await click(".lp button", "Write the landing page");
@@ -765,7 +775,7 @@ await step("Landing", async () => {
   const revisions = query("SELECT instruction FROM landing_revisions WHERE page_id=? ORDER BY id", pageRow.id);
   check(revisions.length === 2 && revisions[0].instruction === "generated" && revisions[1].instruction === "make the headline shorter", "Landing: a natural-language edit creates a revision (DB)");
   check(callsOf("landing_edit").length === 1 && callsOf("landing_edit")[0].user.includes("make the headline shorter"), "Landing: the model received the instruction");
-  check(await page(all("Blob", "Publish", "Sign-up storage")), "Landing: the Publish section shows its Blob/Vercel setup");
+  check(await page(all("Publish", "Sign-up storage", "Vercel")), "Landing: the Publish section shows its Blob/Vercel setup");
   const publishDisabled = await page(`[...document.querySelectorAll(".lp button")].find((b) => b.textContent.trim() === "Publish the page")?.disabled`);
   const vercelConnected = await page(sees("Vercel: connected"));
   check(publishDisabled === !vercelConnected, "Landing: Publish is enabled exactly when Vercel is connected (nothing was deployed)");
@@ -774,8 +784,8 @@ await step("Landing", async () => {
 
 await step("Leads", async () => {
   const before = problems.length;
-  await rail("Leads");
-  await until(sees("No leads yet"), "leads empty state");
+  await rail("Talk to people");
+  await until(sees("Nobody here yet"), "leads empty state");
   const exportDisabled = await page(`[...document.querySelectorAll(".lp button")].find((b) => b.textContent.trim() === "Save the list as a spreadsheet").disabled`);
   check(exportDisabled, "Leads: shows no leads and nothing to export (no Blob call made)");
   await click(".lp button", "Add a person");
@@ -795,14 +805,14 @@ await step("Leads", async () => {
   check(callsOf("lead_email")[0]?.user.includes("How much is it?"), "Leads: the model received their reply");
   await click(".lp button", "Delete this person");
   await confirmDialog();
-  await until(sees("No leads yet"), "lead deleted");
+  await until(sees("Nobody here yet"), "lead deleted");
   check(query("SELECT COUNT(*) AS n FROM lead_events WHERE lead_id=?", lead.id)[0].n === 0, "Leads: deleting a person removes their history (DB)");
   noProblemsSince(before, "Leads");
 });
 
 await step("Testimonials", async () => {
   const before = problems.length;
-  await rail("Testimonials");
+  await rail("Kind words");
   await until(sees("No testimonials yet"), "testimonials empty state");
   await setText(field(".lead-form", "Their words"), "Saved me hours <b>every week</b>");
   await setText(field(".lead-form", "Their name"), "Sam Pipe");
@@ -828,7 +838,7 @@ await step("Moodboard refine", async () => {
   const before = problems.length;
   // Profiles with this name from an interrupted earlier run would be ambiguous in the list.
   for (const p of await ipc("moodboard_profiles")) if (p.name === "E2E reference" && p.id !== globalThis.profileId) await ipc("moodboard_delete", { id: p.id });
-  await rail("Moodboard");
+  await rail("Choose a look");
   await until(`!!document.querySelector(".lp-chips button.lp-chip")`, "profile list");
   await click(".lp-chips button.lp-chip", "E2E reference");
   await until(sees("Adjust it with words"), "profile detail");
@@ -863,8 +873,8 @@ await step("Moodboard refine", async () => {
 
 await step("Spark modify and reject", async () => {
   const before = problems.length;
-  await rail("Venture");
-  await until(sees("Spark Session"), "venture page");
+  await rail("Describe your idea");
+  await until(sees("Tell us about it"), "idea page");
   const versions = () => query("SELECT version,brief,reason FROM brief_versions WHERE venture_id=? ORDER BY version", ventureId);
   const turns = () => query("SELECT id,topic,decision,answer FROM spark_turns WHERE venture_id=? ORDER BY id", ventureId);
   const start = versions().length;
@@ -881,7 +891,7 @@ await step("Spark modify and reject", async () => {
   check(callsOf("spark_merge").at(-1).user.includes(OWN_ANSWER) && !callsOf("spark_merge").at(-1).user.includes("Possibly a flat monthly"), "Spark modify: the model merged the founder's text, not its own suggestion");
   const modified = turns().at(-1);
   check(modified.decision === "modified" && modified.answer === OWN_ANSWER, "Spark modify: the turn is recorded as modified with the founder's text");
-  await until(`${sees("brief v" + (start + 1))} && ${sees("→ modified: " + OWN_ANSWER)}`, "decision shown");
+  await until(`${sees("saved version " + (start + 1))} && ${sees("→ modified: " + OWN_ANSWER)}`, "decision shown");
   check(true, "Spark modify: the page shows the new brief version and the decision");
 
   const mergesBefore = callsOf("spark_merge").length;
@@ -895,7 +905,7 @@ await step("Spark modify and reject", async () => {
   check(turns().at(-1).answer === null, "Spark reject: the turn is recorded as rejected with no answer");
   check(versions().length === start + 1 && versions().at(-1).brief === latest.brief, "Spark reject: the brief version is unchanged");
   check(callsOf("spark_merge").length === mergesBefore, "Spark reject: no merge call was made");
-  await until(`${sees("→ rejected")} && ${sees("brief v" + (start + 1))} && ![...document.querySelectorAll(".lp button")].some((b) => b.textContent.trim() === "Skip this question")`, "reject shown");
+  await until(`${sees("→ rejected")} && ${sees("saved version " + (start + 1))} && ![...document.querySelectorAll(".lp button")].some((b) => b.textContent.trim() === "Skip this question")`, "reject shown");
   check(true, "Spark reject: the page shows the question as rejected and the brief still at the same version");
   noProblemsSince(before, "Spark modify and reject");
 });
@@ -903,8 +913,8 @@ await step("Spark modify and reject", async () => {
 await step("Keys page", async () => {
   const before = problems.length;
   // The other pages send people to the Keys page: Landing (Publish), Deploy and Shiplog.
-  await mode("Launchpad");
-  await rail("Landing");
+  await mode("Business");
+  await rail("Put your page online");
   await until(sees("Publishing needs your Vercel connection"), "landing publish section");
   // The button only shows when Vercel is not connected; Blob storage is created by StartIt when publishing.
   if (await page(sees("Vercel: not added yet"))) {
@@ -915,7 +925,7 @@ await step("Keys page", async () => {
     check(await page(sees("StartIt creates it when you publish")), "Landing: Publish says StartIt creates the sign-up storage itself");
   }
 
-  await mode("Forge");
+  await mode("Code");
   await rail("Deploy");
   await until(any("Connect your Vercel account", "Connected as"), "deploy page");
   const vercelOn = await page(sees("Connected as"));
@@ -936,7 +946,7 @@ await step("Keys page", async () => {
   check(await page(all("How to get this key, step by step", "Add a backup key (optional)") + " || " + sees("Get a Vercel token")), "Keys: directions and the key buttons are shown");
   check(await page(`!!document.querySelector('input[type=password][aria-label="Vercel token"]') && !!document.querySelector('input[type=password][aria-label="LinkedIn token"]')`), "Keys: key fields are password fields");
   check(await page(all("Nothing to do here", "I already have a Blob token (advanced)")), "Keys: the Blob card says StartIt sets it up and folds away the manual token");
-  await mode("Launchpad");
+  await mode("Business");
   await rail("Keys");
   await until(sees("Add an AI account"), "keys page in Launchpad");
   check(true, "Keys: the rail shows Keys in both Forge and Launchpad");
@@ -1012,15 +1022,18 @@ const shoot = async (name) => {
 await step("Every page has a help box", async () => {
   const before = problems.length;
   const pages = [
-    ["Forge", "Board", "board"], ["Forge", "Dashboard", "dashboard"], ["Forge", "Tests", "tests"], ["Forge", "Deploy", "deploy"], ["Forge", "Shiplog", "shiplog"],
-    ["Launchpad", "Venture", "venture"], ["Launchpad", "War Room", "warroom"], ["Launchpad", "Cofounder", "cofounder"],
-    ["Launchpad", "Moodboard", "moodboard"], ["Launchpad", "Landing", "landing"], ["Launchpad", "Leads", "leads"], ["Launchpad", "Testimonials", "testimonials"],
-    ["Launchpad", "Keys", "keys"],
+    ["Code", "Board", "board"], ["Code", "Dashboard", "dashboard"], ["Code", "Tests", "tests"], ["Code", "Deploy", "deploy"], ["Code", "Shiplog", "shiplog"],
+    ["Business", "Describe your idea", "venture"], ["Business", "Test your idea", "warroom"], ["Business", "Ask for advice", "cofounder"],
+    ["Business", "Choose a look", "moodboard"], ["Business", "Put your page online", "landing"], ["Business", "Talk to people", "leads"], ["Business", "Kind words", "testimonials"],
+    ["Business", "Keys", "keys"],
   ];
   for (const [area, label, id] of pages) {
     await mode(area);
+    await page(`window.__more.disconnect()`);
     await rail(label);
     await until(`!!document.querySelector('main [data-howto="${id}"]')`, `${label} help box`);
+    await shoot(`page-${id}`);
+    await page(`(window.__openAll(), document.querySelectorAll("details.more").forEach((d) => (d.open = true)))`);
     // After a few visits the box starts closed; open it, as a person would.
     await page(`(() => { const b = document.querySelector('main [data-howto="${id}"] button.howto-head'); if (b.getAttribute("aria-expanded") !== "true") b.click(); })()`);
     const text = await page(`document.querySelector('main [data-howto="${id}"]').innerText`);
@@ -1028,7 +1041,7 @@ await step("Every page has a help box", async () => {
   }
 
   // Closing a box is remembered for that page only.
-  await mode("Forge");
+  await mode("Code");
   await rail("Board");
   await until(`!!document.querySelector('main [data-howto="board"]')`, "board help");
   await page(`(() => { const b = document.querySelector('main [data-howto="board"] button.howto-head'); if (b.getAttribute("aria-expanded") === "true") b.click(); })()`);
@@ -1039,35 +1052,47 @@ await step("Every page has a help box", async () => {
   check(await page(`JSON.parse(localStorage.getItem("startit.howto.board")).pref === "closed"`), "Help box: the choice is stored per page");
   await page(`document.querySelector('main [data-howto="board"] button.howto-head').click()`);
   await shoot("board");
+  await rail("Shiplog");
+  await until(`!!document.querySelector('main [data-howto="shiplog"]')`, "shiplog");
+  await shoot("shiplog");
 
-  // Start here is read from real state: the venture, brief, War Room and landing page made above exist.
-  await rail("Start here");
-  await until(`!!document.querySelector(".start [data-step]")`, "Start here");
-  await until(`document.querySelector('.start [data-step="venture"]').dataset.done === "true"`, "venture step", 20);
+  // Home is read from real state: the idea, write-up, review and page made above exist.
+  await mode("Business");
+  await rail("Home");
+  await until(`!!document.querySelector(".start [data-step]")`, "Home");
+  await until(`document.querySelector('.start [data-step="test"]').dataset.done === "true"`, "review step", 20);
   const done = (id) => page(`document.querySelector('.start [data-step="${id}"]').dataset.done`);
-  const real = (sql) => query(sql)[0].n > 0;
-  check((await done("venture")) === String(real("SELECT COUNT(*) AS n FROM ventures")), "Start here: venture step matches the database");
-  check((await done("spark")) === String(real("SELECT COUNT(*) AS n FROM brief_versions")), "Start here: Spark Session step matches the database");
-  check((await done("landing")) === String(real("SELECT COUNT(*) AS n FROM landing_pages")), "Start here: landing page step matches the database");
-  check((await done("publish")) === String(real("SELECT COUNT(*) AS n FROM landing_pages WHERE live_url IS NOT NULL AND live_url != ''")), "Start here: publish step matches the database");
-  const counted = await page(`document.querySelector(".start h2 .hint").textContent`);
-  const tickedNow = await page(`document.querySelectorAll('.start [data-done="true"]').length`);
-  check(counted.startsWith(`${tickedNow} of 8`), `Start here: the progress line agrees with the ticks (${counted})`);
-  await shoot("start-here");
+  const real = (sql) => String(query(sql, ventureId)[0].n > 0);
+  check((await done("idea")) === real("SELECT COUNT(*) AS n FROM brief_versions WHERE venture_id=?"), "Home: the idea step matches the database");
+  check((await done("test")) === real("SELECT COUNT(*) AS n FROM war_room_reports WHERE venture_id=?"), "Home: the review step matches the database");
+  check((await done("page")) === real("SELECT COUNT(*) AS n FROM landing_pages WHERE venture_id=? AND live_url IS NOT NULL AND live_url != ''"), "Home: the page step needs a published address");
+  check((await done("share")) === real("SELECT COUNT(*) AS n FROM leads WHERE venture_id=? AND source='landing'"), "Home: the share step matches the database");
+  const ticked = await page(`document.querySelectorAll('.start [data-done="true"]').length`);
+  check(await page(sees(`${ticked} of 5 steps done`)), "Home: the progress line agrees with the ticks");
+  check(await page(`document.querySelectorAll(".start li.next").length === 1 && !!document.querySelector(".start .now button.primary")`), "Home: exactly one next step is pointed out");
+  await shoot("home");
+  await rail("Share your page");
+  await until(`document.querySelector(".step-head")?.textContent.includes("Step 4 of 5")`, "share step");
+  await until(any("First, put your page online", "Your link"), "share body");
+  check(true, "Share: says what is needed or shows the link");
+  await shoot("share");
+  await rail("Test your idea");
+  await until(`!!document.querySelector(".step-next")`, "step footer");
+  await shoot("test-step");
 
-  await mode("Launchpad");
+  await mode("Business");
   await rail("Keys");
   await until(`!!document.querySelector('main [data-howto="keys"]')`, "keys");
   await shoot("keys");
-  await rail("Landing");
+  await rail("Put your page online");
   await until(`!!document.querySelector("iframe.lp-preview")`, "landing preview");
   await shoot("landing");
   noProblemsSince(before, "Help boxes");
 });
 
 await step("Cleanup", async () => {
-  await rail("Venture");
-  await until(sees("Founder brief"), "venture page");
+  await rail("Describe your idea");
+  await until(sees("Your write-up"), "idea page");
   await click(".lp-picker button", "Delete");
   await confirmDialog();
   await untilTrue(() => !ventureRow(), "venture deleted");
@@ -1075,7 +1100,7 @@ await step("Cleanup", async () => {
   await ipc("moodboard_delete", { id: globalThis.profileId });
 });
 
-await mode("Forge");
+await mode("Code");
 for (const p of await ipc("provider_list")) await ipc("provider_delete", { id: p.id });
 check(await ipc("audit_verify"), "audit hash chain is intact");
 check(problems.length === 0, "no page errors in the whole run");

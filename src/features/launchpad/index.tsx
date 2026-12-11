@@ -1,8 +1,10 @@
+import More from "../../components/More";
 // Phase 4 pages: Venture (Spark Session + brief), War Room, Cofounder, Moodboard, Landing page, Leads.
 import { useEffect, type ReactNode } from "react";
 import EmptyState from "../../components/EmptyState";
 import HowTo from "../../components/HowTo";
 import Term from "../../components/Term";
+import { useCodeMode } from "../../nav";
 import { launchpadApi } from "../../ipc/launchpad";
 import { useStore } from "../../store";
 import Cofounder from "./Cofounder";
@@ -10,29 +12,33 @@ import Landing from "./Landing";
 import Leads from "./Leads";
 import Moodboard from "./Moodboard";
 import { useLaunchpad, useSelected } from "./state";
+import Share from "./Share";
+import { StepHeader, StepNext } from "../journey/StepFrame";
 import Testimonials from "./Testimonials";
 import VenturePage from "./Venture";
 import WarRoom from "./WarRoom";
 import "./launchpad.css";
 
-export type LaunchpadView = "venture" | "warroom" | "cofounder" | "moodboard" | "landing" | "leads" | "testimonials";
+export type LaunchpadView = "venture" | "warroom" | "cofounder" | "moodboard" | "landing" | "leads" | "testimonials" | "share";
 export const LAUNCHPAD_VIEWS: { id: LaunchpadView; label: string }[] = [
-  { id: "venture", label: "Venture" },
-  { id: "warroom", label: "War Room" },
-  { id: "cofounder", label: "Cofounder" },
-  { id: "moodboard", label: "Moodboard" },
+  { id: "share", label: "Share" },
+  { id: "venture", label: "Describe your idea" },
+  { id: "warroom", label: "Test your idea" },
+  { id: "cofounder", label: "Ask for advice" },
+  { id: "moodboard", label: "Choose a look" },
   { id: "landing", label: "Landing" },
-  { id: "leads", label: "Leads" },
+  { id: "leads", label: "Talk to people" },
   { id: "testimonials", label: "Testimonials" },
 ];
 
-function Picker() {
+function Picker({ manage }: { manage: boolean }) {
   const { ventures, selectedId, select, load } = useLaunchpad();
   const { ask, fail, say, workspace } = useStore();
   const venture = useSelected();
+  const codeMode = useCodeMode((c) => c.on);
 
   async function create() {
-    const name = await ask("What is your idea or business called? A working name is fine; you can rename it later.", { input: true, confirmLabel: "Create venture" });
+    const name = await ask("What is your idea or business called? A working name is fine; you can rename it later.", { input: true, confirmLabel: "Save idea" });
     if (!name?.trim()) return;
     try {
       const v = await launchpadApi.createVenture(name, null);
@@ -44,7 +50,7 @@ function Picker() {
   }
   async function rename() {
     if (!venture) return;
-    const name = await ask(`New name for "${venture.name}"`, { input: true, confirmLabel: "Rename venture" });
+    const name = await ask(`New name for "${venture.name}"`, { input: true, confirmLabel: "Rename idea" });
     if (!name?.trim()) return;
     await launchpadApi.renameVenture(venture.id, name).then(load, fail);
   }
@@ -60,23 +66,24 @@ function Picker() {
     if (!venture) return;
     const ok = await ask(
       `Delete "${venture.name}" and everything built for it: your brief and its history, the interview, War Room reports, Cofounder chat, landing page and collected leads? This cannot be undone. A page already published stays online until you remove it on Vercel.`,
-      { confirmLabel: "Delete venture and everything in it" },
+      { confirmLabel: "Delete this idea and everything in it" },
     );
     if (ok === null) return;
     await launchpadApi.deleteVenture(venture.id).then(async () => {
       await load();
-      say("Venture deleted");
+      say("Idea deleted");
     }, fail);
   }
 
   return (
     <div className="lp-picker">
+      {ventures.length > 1 && (
       <label>
         <span>
-          <Term k="venture">Venture</Term> (your idea)
+          Your <Term k="venture">idea</Term>
         </span>
         <select value={selectedId ?? ""} onChange={(e) => select(e.target.value || null)} disabled={!ventures.length}>
-          {!ventures.length && <option value="">None yet: click New venture</option>}
+          {!ventures.length && <option value="">None yet: click New idea</option>}
           {ventures.map((v) => (
             <option key={v.id} value={v.id}>
               {v.name}
@@ -84,11 +91,15 @@ function Picker() {
           ))}
         </select>
       </label>
+      )}
+      {manage && (
+      <More label="Manage ideas">
       <div className="actions">
-        <button onClick={() => void create()}>New venture</button>
+        <button onClick={() => void create()}>New idea</button>
         <button disabled={!venture} onClick={() => void rename()}>
           Rename
         </button>
+        {codeMode && (
         <button
           disabled={!venture || (!venture.workspace_id && !workspace)}
           title={workspace ? `Project folder: ${workspace.root}. Connecting it lets this venture and your code know about each other.` : "Open a project folder in Forge first"}
@@ -96,10 +107,13 @@ function Picker() {
         >
           {venture?.workspace_id ? "Disconnect project folder" : "Connect open project folder"}
         </button>
+        )}
         <button disabled={!venture} onClick={() => void remove()}>
-          Delete venture
+          Delete idea
         </button>
       </div>
+      </More>
+      )}
     </div>
   );
 }
@@ -115,7 +129,7 @@ export default function LaunchpadPage({ view }: { view: LaunchpadView }) {
   }, [load, fail]);
 
   async function createFirst() {
-    const name = await ask("What is your idea or business called? A working name is fine; you can rename it later.", { input: true, confirmLabel: "Create venture" });
+    const name = await ask("What is your idea or business called? A working name is fine; you can rename it later.", { input: true, confirmLabel: "Save idea" });
     if (!name?.trim()) return;
     try {
       const v = await launchpadApi.createVenture(name, null);
@@ -131,14 +145,14 @@ export default function LaunchpadPage({ view }: { view: LaunchpadView }) {
   else if (!venture)
     body = (
       <div className="lp-empty">
-        <h2>Start a venture</h2>
+        <h2>First, give your idea a name</h2>
         <HowTo
           id={`launchpad-${view}`}
-          what="Launchpad is where you shape the business side: describe your idea, have it reviewed, write a landing page, put it online and collect emails. It all starts with a venture, which is one idea and everything built for it."
-          steps={["Click “New venture” and type a working name.", "Then open Venture in the left bar and tell the Spark Session about your idea."]}
+          what="StartIt keeps everything for one idea together: the write-up, the review, the web page and the people who sign up."
+          steps={["Click “New idea” and type a working name.", "Then tell StartIt about the idea in your own words."]}
         />
-        <EmptyState action="Create your first venture" onAction={() => void createFirst()}>
-          You have no venture yet. Create one to unlock every page in Launchpad.
+        <EmptyState action="Name your idea" onAction={() => void createFirst()}>
+          A working name is enough. You can change it later.
         </EmptyState>
       </div>
     );
@@ -148,12 +162,15 @@ export default function LaunchpadPage({ view }: { view: LaunchpadView }) {
   else if (view === "moodboard") body = <Moodboard key={venture.id} />;
   else if (view === "landing") body = <Landing key={venture.id} venture={venture} />;
   else if (view === "testimonials") body = <Testimonials key={venture.id} venture={venture} />;
+  else if (view === "share") body = <Share key={venture.id} venture={venture} />;
   else body = <Leads key={venture.id} venture={venture} />;
 
   return (
     <div className="page lp">
-      <Picker />
+      {venture && <StepHeader view={view} />}
+      <Picker manage={view === "venture"} />
       {body}
+      {venture && <StepNext view={view} />}
     </div>
   );
 }

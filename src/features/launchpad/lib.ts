@@ -31,7 +31,7 @@ export const fieldLabel = (field: string) => FIELD_LABELS[field] ?? field;
 /** "built on brief v3; brief is now v5. Changed: pricing, target customer" */
 export function staleMessage(item: StaleItem, what: string): string {
   const changed = item.changed.map((f) => fieldLabel(f).toLowerCase()).join(", ");
-  return `This ${what} was built on brief v${item.built_on}, but your brief is now v${item.current} (changed: ${changed}). It may be out of date: make a new one when you are ready.`;
+  return `You have changed your idea (${changed}) since this ${what} was made. It may be out of date: make a new one when you are ready.`;
 }
 
 /** One question per line, blank lines dropped. */

@@ -1,3 +1,5 @@
+import More from "../../components/More";
+import { useCodeMode } from "../../nav";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   launchpadApi,
@@ -18,6 +20,7 @@ import { Busy, ProviderNotice, Section, StaleBanner, useJob } from "./common";
 import { splitLines, timeAgo } from "./lib";
 
 export default function Landing({ venture }: { venture: Venture }) {
+  const codeMode = useCodeMode((c) => c.on);
   const { fail, say, ask } = useStore();
   const [page, setPage] = useState<LandingPage | null>(null);
   const [brief, setBrief] = useState<BriefState | null>(null);
@@ -87,7 +90,7 @@ export default function Landing({ venture }: { venture: Venture }) {
 
   const picker = (
     <label>
-      Look of the page (from your Moodboard)
+      Look of the page (from “Choose a look”)
       <select value={profileId ?? ""} onChange={(e) => void design(e.target.value ? Number(e.target.value) : null)}>
         <option value="">Standard look</option>
         {profiles.map((p) => (
@@ -101,19 +104,19 @@ export default function Landing({ venture }: { venture: Venture }) {
 
   return (
     <>
-      <h2>Landing page</h2>
+      <h2>Your web page</h2>
       <HowTo
         id="landing"
         what={
           <>
-            A <Term k="landing">landing page</Term> is a one-page website that explains your idea and asks visitors for their email. The AI writes the words from your brief (it is not allowed to invent testimonials, customer numbers, logos, awards or prices), and StartIt builds the page itself.
+            A <Term k="landing">landing page</Term> is a one-page website that explains your idea and asks visitors for their email. The AI writes the words from your write-up (it is not allowed to invent testimonials, customer numbers, logos, awards or prices), and StartIt builds the page itself.
           </>
         }
         steps={[
-          "Make sure your brief is written (Venture page). Optionally pick a look from your Moodboard.",
-          "Click “Write the landing page”. The preview appears on the right.",
-          "Change the wording in the boxes on the left, then click “Save my edits”. Or type a request such as “make the headline shorter” and click “Make this change”.",
-          <>When you like it, scroll to “Publish”. You need <Term k="vercel">Vercel</Term> connected on the Keys page first; StartIt creates the private <Term k="blob">Blob</Term> storage for sign-ups itself. Publishing puts the page on the public internet.</>,
+          "Finish “Describe your idea” first. If you like, pick a look under “Choose a look”.",
+          "Click “Write the landing page”. The preview appears below.",
+          "To change wording yourself, open “Edit the words myself” and click “Save my edits”. Or type a request such as “make the headline shorter” and click “Make this change”.",
+          <>When you like it, scroll to “Publish”. You need <Term k="vercel">Vercel</Term> connected on the Keys page first; StartIt sets up the private storage for sign-ups itself. Publishing puts the page on the public internet.</>,
         ]}
       />
       <StaleBanner items={brief?.stale ?? []} kind="landing" what="landing page" />
@@ -123,9 +126,9 @@ export default function Landing({ venture }: { venture: Venture }) {
         <Section title="Create the page">
           {!brief?.latest ? (
             <div className="empty-state">
-              <p>You need a brief first. The page is written from it.</p>
+              <p>Describe your idea first. The page is written from it.</p>
               <button className="primary" onClick={() => goTo("venture")}>
-                Go to the Venture page
+                Describe your idea
               </button>
             </div>
           ) : (
@@ -145,23 +148,26 @@ export default function Landing({ venture }: { venture: Venture }) {
           <div className="lp-form">{picker}</div>
           <div className="actions lp-row">
             <button disabled={job.busy} onClick={() => void generate()}>
-              Write it again from my brief
+              Write it again
             </button>
             <Busy busy={job.busy} cancel={job.cancel} label="Working… " />
             <span className="hint">
-              Built on brief v{page.brief_version} · updated {timeAgo(page.updated_at)} · {page.live_url ? `live at ${page.live_url}` : "not published yet"}
+              Updated {timeAgo(page.updated_at)} · {page.live_url ? `live at ${page.live_url}` : "not published yet"}
             </span>
           </div>
           <div className="lp-inline">
-            <input value={instruction} placeholder="Ask for a change, for example: make the headline shorter and add a question about pricing" onChange={(e) => setInstruction(e.target.value)} />
+            <input value={instruction} placeholder="For example: make the headline shorter" onChange={(e) => setInstruction(e.target.value)} />
             <button className="primary" disabled={job.busy || dirty || !instruction.trim()} onClick={() => void aiEdit()}>
               Make this change
             </button>
           </div>
           {dirty && <p className="hint">You have edits that are not saved. Save them or undo them before asking for a change in words.</p>}
 
-          <div className="lp-split">
-            <div>
+          <Section title="Preview" aside={<span className="hint">The sign-up form is switched off in this preview.</span>}>
+            <iframe className="lp-preview" title="Landing page preview" sandbox="" srcDoc={html} />
+          </Section>
+
+          <More label="Edit the words myself">
               <Section
                 title="Words on the page"
                 aside={
@@ -177,14 +183,11 @@ export default function Landing({ venture }: { venture: Venture }) {
               >
                 {draft && <CopyForm d={draft} patch={patch} />}
               </Section>
-            </div>
-            <div>
-              <Section title="Preview" aside={<span className="hint">your saved page. The sign-up form does not send anything in this preview.</span>}>
-                <iframe className="lp-preview" title="Landing page preview" sandbox="" srcDoc={html} />
-              </Section>
-            </div>
-          </div>
+          </More>
 
+          <Publish page={page} onDeployed={() => void load()} />
+
+          <More label="Earlier versions of the page">
           <Section title="Earlier versions of the page">
             <table>
               <tbody>
@@ -202,14 +205,14 @@ export default function Landing({ venture }: { venture: Venture }) {
               </tbody>
             </table>
           </Section>
+          </More>
 
-          <Publish page={page} onDeployed={() => void load()} />
-
+          <More label="How the sign-up form works">
           <Section title="How the sign-up form works">
             <p className="hint">
-              When a visitor fills in the form, their email (and name or message if you ask for them) is saved in a private <Term k="blob">Blob</Term> store on your Vercel account. Later you click “Get new leads from Vercel” on the Leads page to bring them into StartIt. Nothing else about the visitor is stored, and robots that fill in the hidden spam box are ignored.
+              When a visitor fills in the form, their email (and name or message if you ask for them) is saved privately in your Vercel account, where only you can read it. Later you click “Check for new sign-ups” to bring them in.
             </p>
-            <details>
+            {codeMode && (<details>
               <summary>Technical details</summary>
               <p className="hint">
                 The form posts to <code>/api/lead</code>, a Vercel function that saves each submission as a file under <code>leads/</code> in a private Blob store. StartIt creates that store and connects it to the site when you publish; the function signs in with the short-lived token Vercel provides (or with a <code>BLOB_READ_WRITE_TOKEN</code> if you added one by hand). The site map and robots files use{" "}
@@ -227,8 +230,9 @@ export default function Landing({ venture }: { venture: Venture }) {
                   ))}
                 </tbody>
               </table>
-            </details>
+            </details>)}
           </Section>
+          </More>
         </>
       )}
     </>

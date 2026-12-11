@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { SHOW_FIRST, isHowToOpen, parseHowTo } from "./howto";
+import { isHowToOpen, parseHowTo } from "./howto";
 
 describe("how-to box", () => {
-  it("is open for the first visits, then closed", () => {
-    for (let v = 0; v < SHOW_FIRST; v++) expect(isHowToOpen({ visits: v })).toBe(true);
-    expect(isHowToOpen({ visits: SHOW_FIRST })).toBe(false);
+  it("starts closed", () => {
+    expect(isHowToOpen({ visits: 0 })).toBe(false);
   });
   it("remembers a choice over the visit count", () => {
     expect(isHowToOpen({ visits: 99, pref: "open" })).toBe(true);

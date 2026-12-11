@@ -1,3 +1,4 @@
+import { plainAction, plainActor, plainTarget } from "../lib/readable";
 import { useCallback, useEffect, useState } from "react";
 import HowTo from "../components/HowTo";
 import Term from "../components/Term";
@@ -46,9 +47,9 @@ export default function Audit() {
           {events.map((e) => (
             <tr key={e.id}>
               <td>{new Date(e.at).toLocaleString()}</td>
-              <td>{e.actor}</td>
-              <td>{e.action}</td>
-              <td>{e.target}</td>
+              <td>{plainActor(e.actor)}</td>
+              <td>{plainAction(e.action)}</td>
+              <td>{plainTarget(e.target)}</td>
               <td className={e.outcome === "ok" ? "" : "warn"}>{e.outcome}</td>
             </tr>
           ))}

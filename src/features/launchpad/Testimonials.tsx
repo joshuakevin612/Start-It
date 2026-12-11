@@ -76,7 +76,7 @@ export default function Testimonials({ venture }: { venture: Venture }) {
   return (
     <>
       <div className="lp-section-head">
-        <h2>Testimonials</h2>
+        <h2>Kind words</h2>
         <div className="actions">
           <button disabled={busy || !link} onClick={() => void sync()}>
             {busy ? "Getting them…" : "Get new testimonials"}

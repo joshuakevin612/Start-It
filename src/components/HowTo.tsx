@@ -4,7 +4,7 @@ import "./components.css";
 
 /**
  * The "what this page is and how to use it" box at the top of every page.
- * Open for the first few visits, then closed; whatever the owner picks is remembered per page.
+ * Closed until opened; whatever the owner picks is remembered per page.
  */
 export default function HowTo({
   id,
@@ -41,7 +41,7 @@ export default function HowTo({
         <span className="howto-caret" aria-hidden="true">
           {open ? "▾" : "▸"}
         </span>
-        {open ? "What this is and how to use it" : "Show help for this page"}
+        {open ? "Hide help" : "Need help with this page?"}
       </button>
       {open && (
         <div className="howto-body">

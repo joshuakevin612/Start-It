@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { liftoff, readableOn, splitLines, splitUrls, staleMessage, timeAgo } from "./lib";
 
 describe("staleMessage", () => {
-  it("names the versions and the changed fields", () => {
+  it("names what changed, in plain words", () => {
     const text = staleMessage({ kind: "war_room", built_on: 3, current: 5, changed: ["pricing", "target_customer"] }, "report");
-    expect(text).toBe("This report was built on brief v3, but your brief is now v5 (changed: pricing, target customer). It may be out of date: make a new one when you are ready.");
+    expect(text).toBe("You have changed your idea (pricing, target customer) since this report was made. It may be out of date: make a new one when you are ready.");
   });
 });
 

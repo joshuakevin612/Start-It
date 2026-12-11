@@ -70,7 +70,11 @@ StartIt is a local-first desktop "Founder + Builder OS": one app that takes the 
 - **Launchpad**: startup creation, validation, growth and business tooling.
 - **Forge**: a native IDE with a grid of real terminals running AI coding agent CLIs that coordinate as a crew.
 
-## Feature names (use these in code, UI and docs)
+## The app is one guided path (decided 2026-12-11)
+
+StartIt is for people who do not code: "find out if anyone wants your idea". Five steps (`src/lib/journey.ts`), each page saying what to do now, why, when it is done and what comes next. Coding tools stay hidden unless "I write code" is on in Settings. Do not add pages or menu items without a place on the path. Design rules (`src/design.css`): one column, one big title and one filled button per page; anything secondary goes in `<More>` (a closed disclosure); no codes, ids, hashes or model names on screen; one name for each thing; sentence case, no all-caps labels. The owner reads plain names (Describe your idea, Test your idea, Ask for advice, Choose a look), not the feature names below, which are for code and docs.
+
+## Feature names (use these in code and docs)
 
 | Name | What it is |
 |---|---|

@@ -29,7 +29,7 @@ export const GLOSSARY = {
   framework: "The toolkit a website was built with, such as Next.js.",
   lead: "A possible customer: someone who signed up on your landing page, or someone you added yourself.",
   landing: "A one-page website that explains your idea and collects emails from interested people.",
-  brief: "A written summary of your idea: the problem, the customer, the plan. Everything else in Launchpad is built from it.",
+  brief: "A written summary of your idea: the problem, the customer, the plan. Everything else is built from it.",
   liftoff: "A score from 0 to 100 for how strong your idea looks. It is an opinion from the AI, not a measurement.",
   spark: "A conversation where the AI asks questions about your idea and writes your brief from your answers.",
   warroom: "Three AI reviewers (a Skeptic, a Champion and an Operator) read your brief and argue about it, then give one summary.",

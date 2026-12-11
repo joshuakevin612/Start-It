@@ -1,3 +1,5 @@
+import { useCodeMode } from "../../nav";
+import More from "../../components/More";
 import { useCallback, useEffect, useState } from "react";
 import { launchpadApi, type Counted, type DesignProfile } from "../../ipc/launchpad";
 import HowTo from "../../components/HowTo";
@@ -23,6 +25,7 @@ function Detail({ p, onChange }: { p: DesignProfile; onChange: () => Promise<voi
   const { ask, fail, say } = useStore();
   const [instruction, setInstruction] = useState("");
   const job = useJob();
+  const codeMode = useCodeMode((c) => c.on);
   const t = p.tokens;
 
   async function refine() {
@@ -61,6 +64,8 @@ function Detail({ p, onChange }: { p: DesignProfile; onChange: () => Promise<voi
         ))}
         {!t.colors.length && <p className="hint">No colors were found in the site's style code.</p>}
       </div>
+      {codeMode && (
+      <More label="Technical details">
       <p className="hint">
         {roleList(t).map((r) => `${r.role}: ${r.color}`).join(" · ") || "No roles could be guessed."} {t.roles.note}
       </p>
@@ -101,10 +106,12 @@ function Detail({ p, onChange }: { p: DesignProfile; onChange: () => Promise<voi
           </table>
         </details>
       )}
+      </More>
+      )}
       <h4 className="lp-h4">Design notes</h4>
       {p.notes ? <p className="lp-notes">{p.notes}</p> : <p className="hint">No notes: no AI key was available when this was analysed. Add one on the Keys page and refine again.</p>}
       <h4 className="lp-h4">Websites it came from</h4>
-      <List items={p.sources.map((s) => `${s.final_url} · ${s.stylesheets_fetched} style file(s) read${s.stylesheets_failed.length ? `, ${s.stylesheets_failed.length} could not be read` : ""}${s.title ? ` · "${s.title}"` : ""}`)} />
+      <List items={p.sources.map((s) => s.title || s.final_url)} />
       <h4 className="lp-h4">Adjust it with words</h4>
       <div className="lp-inline">
         <input value={instruction} placeholder="For example: warmer colors and rounder corners" onChange={(e) => setInstruction(e.target.value)} />
@@ -153,12 +160,12 @@ export default function Moodboard() {
 
   return (
     <>
-      <h2>Moodboard</h2>
+      <h2>Choose a look</h2>
       <HowTo
         id="moodboard"
         what={
           <>
-            The <Term k="moodboard">Moodboard</Term> learns the look of websites you admire (colors, fonts, spacing) so your landing page can look similar. It reads the sites' real style code. It does not look at screenshots, so nothing is judged by eye.
+            <Term k="moodboard">This page</Term> learns the look of websites you admire (colors, fonts, spacing) so your landing page can look similar. It reads the sites' real style code. It does not look at screenshots, so nothing is judged by eye.
           </>
         }
         steps={[

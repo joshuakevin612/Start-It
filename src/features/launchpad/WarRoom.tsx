@@ -1,3 +1,4 @@
+import More from "../../components/More";
 import { useCallback, useEffect, useState } from "react";
 import { launchpadApi, type BriefState, type PersonaReport, type Venture, type WarProgress, type WarReport } from "../../ipc/launchpad";
 import HowTo from "../../components/HowTo";
@@ -6,19 +7,15 @@ import { useStore } from "../../store";
 import { Busy, List, ProviderNotice, Section, StaleBanner, useJob } from "./common";
 import { PERSONAS, timeAgo } from "./lib";
 
-const FORMULA =
-  "The Liftoff Score is the average of the three reviewers' scores. It is the AI's opinion of what you wrote down, not a measurement of the real market.";
 
-function Persona({ label, blurb, r, model }: { label: string; blurb: string; r: PersonaReport; model: string }) {
+function Persona({ label, blurb, r }: { label: string; blurb: string; r: PersonaReport }) {
   return (
     <div className="lp-card">
       <div className="lp-section-head">
         <h3>{label}</h3>
         <span className="lp-score">{r.score}</span>
       </div>
-      <small className="hint">
-        {blurb} · {model}
-      </small>
+      <small className="hint">{blurb}</small>
       <p>{r.verdict}</p>
       {(
         [
@@ -75,30 +72,29 @@ export default function WarRoom({ venture }: { venture: Venture }) {
 
   return (
     <>
-      <h2>War Room</h2>
+      <h2>Your three reviewers</h2>
       <HowTo
         id="warroom"
         what={
           <>
-            The <Term k="warroom">War Room</Term> tests your idea. Three AI reviewers (a Skeptic, a Champion and an Operator) read your brief separately, then a summary combines them into a <Term k="liftoff">Liftoff Score</Term> from 0 to 100.
+            This <Term k="warroom">review</Term> tests your idea. Three AI reviewers (a Skeptic, a Champion and an Operator) read your write-up separately, then a summary combines them into a <Term k="liftoff">Liftoff Score</Term> from 0 to 100.
           </>
         }
         steps={[
-          "Make sure you have written your brief on the Venture page.",
-          "Click “Run the War Room” and wait a minute or two. If anything fails, nothing is saved, so you can just try again.",
+          "Make sure you have finished “Describe your idea”.",
+          "Click “Review my idea” and wait a minute or two. If anything fails, nothing is saved, so you can just try again.",
           "Read the summary first (blind spots, risks, next actions), then each reviewer's view.",
-          "Change your brief and run it again. The older reports stay in the history.",
+          "Change your idea and review it again. The older reports stay in the history.",
         ]}
       />
-      <p className="hint">Three independent reviewers read your brief at the same time, then a summary combines them.</p>
       <StaleBanner items={brief?.stale ?? []} kind="war_room" what="report" />
       <ProviderNotice />
       <div className="actions lp-row">
         <button className="primary" disabled={job.busy || !canRun} onClick={() => void run()}>
-          {report ? "Run a new War Room" : "Run the War Room"}
+          {report ? "Review it again" : "Review my idea"}
         </button>
         <Busy busy={job.busy} cancel={job.cancel} label="Three reviewers are reading… " />
-        {!canRun && <span className="hint">You need a brief first: open Venture in the left bar and describe your idea.</span>}
+        {!canRun && <span className="hint">Describe your idea first (step 1).</span>}
       </div>
       {job.busy && (
         <ul className="lp-list">
@@ -116,13 +112,13 @@ export default function WarRoom({ venture }: { venture: Venture }) {
 
       {report && (
         <>
-          <Section title="Liftoff Score" aside={<span className="hint">report from {timeAgo(report.at)} · brief v{report.brief_version}</span>}>
+          <Section title="Your score" aside={<span className="hint">report from {timeAgo(report.at)}</span>}>
             <div className="lp-liftoff">
               <span className="lp-big">{report.liftoff_score}</span>
               <span>/ 100</span>
             </div>
             <p className="hint">
-              {report.skeptic.score} Skeptic + {report.champion.score} Champion + {report.operator.score} Operator, divided by 3 and rounded. {FORMULA}
+              The average of three reviewers. It is the AI's opinion of what you wrote, not a measure of the real market.
             </p>
           </Section>
           <Section title="Summary of all three reviews">
@@ -142,24 +138,25 @@ export default function WarRoom({ venture }: { venture: Venture }) {
                 </div>
               ) : null,
             )}
-            <small className="hint">Written by {report.models.synthesis}</small>
           </Section>
-          <div className="lp-grid">
+          <More label="What each reviewer said">
+            <div className="lp-grid">
             {PERSONAS.map((p) => (
-              <Persona key={p.key} label={p.label} blurb={p.blurb} r={report[p.key]} model={report.models[p.key]} />
+              <Persona key={p.key} label={p.label} blurb={p.blurb} r={report[p.key]} />
             ))}
           </div>
-        </>
+          </More>
+                  </>
       )}
 
       {reports.length > 1 && (
-        <Section title="Earlier reports">
+        <More label="Earlier reviews">
+        <Section title="Earlier reviews">
           <table>
             <thead>
               <tr>
                 <th>When</th>
-                <th>Brief</th>
-                <th>Liftoff</th>
+                <th>Score</th>
                 <th />
               </tr>
             </thead>
@@ -167,7 +164,6 @@ export default function WarRoom({ venture }: { venture: Venture }) {
               {reports.map((r) => (
                 <tr key={r.id}>
                   <td>{timeAgo(r.at)}</td>
-                  <td>v{r.brief_version}</td>
                   <td>{r.liftoff_score}</td>
                   <td>
                     <button disabled={r.id === report?.id} onClick={() => setShown(r.id)}>
@@ -179,6 +175,7 @@ export default function WarRoom({ venture }: { venture: Venture }) {
             </tbody>
           </table>
         </Section>
+        </More>
       )}
     </>
   );

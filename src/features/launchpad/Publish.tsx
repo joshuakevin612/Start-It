@@ -35,7 +35,7 @@ export default function Publish({ page, onDeployed }: { page: LandingPage; onDep
     if (ok === null) return;
     const r = await job.run((rid) => launchpadApi.deployLanding(id, rid));
     if (!r) return;
-    say(r.state === "READY" ? `Live at ${r.url}` : `Vercel is still building your page. Follow it on the Deploy page (Forge).`);
+    say(r.state === "READY" ? `Live at ${r.url}` : `Vercel is still building your page. Come back in a minute and publish again if the link does not appear.`);
     onDeployed();
   }
 
@@ -44,7 +44,7 @@ export default function Publish({ page, onDeployed }: { page: LandingPage; onDep
     <Section title="Publish">
       <p className="hint">
         Publishing needs your <Term k="vercel">Vercel</Term> connection from the Keys page. The first time, StartIt also creates a
-        private <Term k="blob">Blob</Term> storage space in your Vercel account for the emails visitors leave. You do not have to set
+        private storage space in your Vercel account for the emails visitors leave. You do not have to set
         that up yourself. Publishing puts the page on the public internet.
       </p>
       <p>

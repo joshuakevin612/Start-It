@@ -1,3 +1,5 @@
+import { useCodeMode } from "../nav";
+import More from "../components/More";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, type Kind, type Provider, type ProviderView } from "../ipc";
 import { devopsApi } from "../ipc/devops";
@@ -252,7 +254,7 @@ function ProviderCard({
   return (
     <Card
       title={form.label || info.name}
-      purpose="Lets StartIt’s assistant, Cofounder, War Room and the other AI features write and think for you."
+      purpose="Lets StartIt’s AI features write and think for you."
       status={view ? <Status connected={view.has_key || local} checkedAt={view.checked_at} noKey={local && !view.has_key} /> : <span className="keys-status warn">Not saved yet</span>}
     >
       <Steps steps={info.steps}>
@@ -500,11 +502,11 @@ function VercelCard({ status, reload }: { status: ServiceKey; reload: () => void
 const BLOB_STEPS = [
   "Click “Open Vercel Storage”. Sign in to Vercel if it asks. Open your website’s project, then its “Storage” tab.",
   "Click “Create Storage”, choose “Blob”, and click “Continue”.",
-  "Give it a name, like your venture’s name followed by -leads.",
+  "Give it a name, like your idea’s name followed by -leads.",
   "Set the access to Private, so only you can see the emails your visitors leave. Vercel cannot change this later.",
   "Tick “Add a read-write token env var to this connection”, then click Create. Without that tick, Vercel does not create the token this app needs.",
   "Back in the project, open Settings, then Environment Variables. Find the row named BLOB_READ_WRITE_TOKEN and show its value (Vercel hides it behind dots; the eye or Show control next to the row reveals it). Copy it. It starts with vercel_blob_rw_. If Vercel will not show the value, it was saved as a secret: delete the store and make it again with the box ticked.",
-  "Pick your venture in the list below, paste the token, and click Save.",
+  "Pick your idea in the list below, paste the token, and click Save.",
 ];
 
 function BlobCard() {
@@ -578,7 +580,7 @@ function BlobCard() {
       {loaded && ventures.length === 0 ? (
         <form className="keys-form" onSubmit={(e) => void createVenture(e)}>
           <p className="hint">
-            Each business idea (a <Term k="venture">venture</Term>) keeps its own leads, so first give your idea a name. You can change it
+            Each business idea keeps its own sign-ups, so first give your idea a name. You can change it
             later on the Venture page.
           </p>
           <label>
@@ -764,6 +766,7 @@ function LinkedInCard({ status, reload }: { status: ServiceKey; reload: () => vo
 }
 
 export default function Keys() {
+  const codeMode = useCodeMode((c) => c.on);
   const { fail } = useStore();
   const [status, setStatus] = useState<KeysStatus | null>(null);
   const reload = useCallback(() => void keysApi.status().then(setStatus, fail), [fail]);
@@ -785,20 +788,16 @@ export default function Keys() {
           "Later, when you want to put a page on the internet, do the same for Vercel and the Blob store further down. LinkedIn is only for posting.",
         ]}
       />
-      <p className="hint">
-        Your keys are kept safely in Windows (Credential Manager) on this computer. StartIt never shows a saved key
-        again and never gives it to any web page.
-      </p>
-      <p className="hint">
-        Each card explains what the key is for and how to get it. Press “Get a key” and a website opens in your browser.
-        Backup keys are optional: they are only used if the main key is refused.
-      </p>
+      <p className="hint">Kept safely on this computer. StartIt never shows a saved key again.</p>
       <Models />
-      <h2>Publishing and leads</h2>
+      <h2>Putting your page online</h2>
       {status && <VercelCard status={status.vercel} reload={reload} />}
-      <BlobCard />
-      <h2>Posting</h2>
-      {status && <LinkedInCard status={status.linkedin} reload={reload} />}
+      {codeMode && (
+        <More label="Other accounts">
+          <BlobCard />
+          {status && <LinkedInCard status={status.linkedin} reload={reload} />}
+        </More>
+      )}
     </div>
   );
 }

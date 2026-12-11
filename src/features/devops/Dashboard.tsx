@@ -92,7 +92,6 @@ export default function Dashboard({ workspaceId }: { workspaceId: string }) {
             <Tile
               value={g.last_commit ? ago(g.last_commit.at * 1000) : "–"}
               label={g.last_commit ? `Last saved: ${g.last_commit.subject}` : "Last saved version"}
-              title={g.last_commit?.hash}
             />
           </div>
           <div className="dv-heat" role="img" aria-label={`Calendar of saved versions for the last year: ${g.commits_last_year} versions`}>

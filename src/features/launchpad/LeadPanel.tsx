@@ -91,7 +91,7 @@ export default function LeadPanel({ lead, reload, close }: { lead: Lead; reload:
         </button>
       </div>
       <h3>Write to them</h3>
-      <p className="hint">The AI writes a draft from your venture details. StartIt does not send it: check it (especially any link), copy it and send it from your own email app.</p>
+      <p className="hint">The AI writes a draft from what you wrote about your idea. StartIt does not send it: check it (especially any link), copy it and send it from your own email app.</p>
       <ProviderNotice />
       <label>
         <span>If they replied, paste their reply here (optional)</span>

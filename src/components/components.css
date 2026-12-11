@@ -1,5 +1,6 @@
-.howto { border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--panel); border-radius: 6px; margin: 0 0 12px; user-select: text; }
-.howto-head { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; font-weight: 600; padding: 6px 10px; border-radius: 6px; }
+.howto { margin: 0 0 24px; user-select: text; }
+.howto:has(.howto-head[aria-expanded="true"]) { background: var(--panel); border-radius: 10px; padding: 4px 4px 8px; }
+.howto-head { display: inline-flex; align-items: center; gap: 6px; text-align: left; color: var(--accent); padding: 4px 8px; border-radius: 6px; }
 .howto-caret { color: var(--muted); width: 12px; }
 .howto-body { padding: 0 12px 10px 28px; }
 .howto-body p { margin: 4px 0; }

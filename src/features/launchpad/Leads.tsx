@@ -49,7 +49,7 @@ export default function Leads({ venture }: { venture: Venture }) {
     try {
       const r = await launchpadApi.syncLeads(id, true);
       const skipped = r.skipped.length ? `, ${r.skipped.length} skipped: ${r.skipped.join("; ")}` : "";
-      say(`Brought in ${r.imported} new lead(s). ${r.duplicates} were already here and ${r.deleted} copies were removed from Vercel${skipped}`);
+      say(`Brought in ${r.imported} new sign-up(s). ${r.duplicates} were already here and ${r.deleted} copies were removed from Vercel${skipped}`);
       await load();
     } catch (e) {
       fail(e);
@@ -59,12 +59,12 @@ export default function Leads({ venture }: { venture: Venture }) {
   return (
     <>
       <div className="lp-section-head">
-        <h2>Leads</h2>
+        <h2>People who are interested</h2>
         <div className="actions">
           <button onClick={() => setAdding((a) => !a)}>{adding ? "Close the form" : "Add a person"}</button>
           <button onClick={() => void load()}>Reload the list</button>
-          <button title="Download new sign-ups from your private Blob store on Vercel, then delete the copies there" onClick={() => void sync()}>
-            Get new leads from Vercel
+          <button title="Download new sign-ups from your private storage on Vercel, then delete the copies there" onClick={() => void sync()}>
+            Check for new sign-ups
           </button>
           <button disabled={!leads?.length} onClick={() => void exportCsv()}>
             Save the list as a spreadsheet
@@ -75,17 +75,17 @@ export default function Leads({ venture }: { venture: Venture }) {
         id="leads"
         what={
           <>
-            A <Term k="lead">lead</Term> is a possible customer: someone who signed up on your landing page, or someone you added yourself. Keep track of where each one stands; nothing here is made up.
+            Each <Term k="lead">person here</Term> is a possible customer: someone who signed up on your landing page, or someone you added yourself. Keep track of where each one stands; nothing here is made up.
           </>
         }
         steps={[
           "First publish your landing page (Landing page, then Publish) so visitors can reach it.",
-          "When people have signed up, click “Get new leads from Vercel”. StartIt downloads them from your private Blob store. You can also click “Add a person”.",
+          "When people have signed up, click “Check for new sign-ups”. You can also click “Add a person”.",
           "Click “Open” next to a person to set their stage, write notes, and have an email drafted for you to send from your own email app.",
           "Click “Save the list as a spreadsheet” to get a CSV file you can open in Excel.",
         ]}
       />
-      <p className="hint">Getting leads downloads new sign-ups from your private store on Vercel and then deletes the copies there, so after that they live only on this computer.</p>
+      <p className="hint">Checking downloads new sign-ups from your private storage on Vercel and then deletes the copies there, so after that they live only on this computer.</p>
       {adding && (
         <form className="lp-section lead-form" onSubmit={(e) => void add(e)}>
           <label>
@@ -108,9 +108,9 @@ export default function Leads({ venture }: { venture: Venture }) {
       {leads === null ? (
         <p className="hint">Loading…</p>
       ) : leads.length === 0 ? (
-        <Section title="No leads yet">
+        <Section title="Nobody here yet">
           <p className="hint">
-            Click “Add a person” to enter someone yourself. Sign-ups appear after your landing page is published, a visitor fills in its form, and you click “Get new leads from Vercel”.
+            Click “Add a person” to enter someone yourself. Sign-ups appear after your landing page is published, a visitor fills in its form, and you click “Check for new sign-ups”.
           </p>
           <button className="primary" onClick={() => goTo("landing")}>
             Go to the Landing page

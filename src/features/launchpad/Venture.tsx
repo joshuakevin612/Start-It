@@ -1,3 +1,4 @@
+import More from "../../components/More";
 import { useCallback, useEffect, useState } from "react";
 import {
   BRIEF_FIELDS,
@@ -59,13 +60,13 @@ export default function VenturePage({ venture }: { venture: Venture }) {
     const v = await job.run((rid) => launchpadApi.sparkStart(id, rid, idea));
     if (v) {
       setIdea("");
-      say("Your brief (version 1) is written from your idea");
+      say("Your idea is written up");
       await load();
     }
   }
   async function next() {
     const t = await job.run((rid) => launchpadApi.sparkNext(id, rid));
-    if (t === null) say("Nothing important is missing from your brief right now");
+    if (t === null) say("Nothing important is missing right now");
     await load();
   }
   async function answer(decision: "accept" | "modify" | "reject") {
@@ -94,56 +95,51 @@ export default function VenturePage({ venture }: { venture: Venture }) {
 
   return (
     <>
-      <h2>{venture.name}</h2>
       <HowTo
         id="venture"
         what={
           <>
-            Your idea, written down. A <Term k="spark">Spark Session</Term> is a friendly interview: you describe your idea, the AI asks questions, and it writes your <Term k="brief">founder brief</Term> from your answers. The brief is used by the War Room, the Cofounder and the landing page.
+            Your idea, written down. A <Term k="spark">short interview</Term> does the writing: you describe your idea, the AI asks questions, and it keeps a <Term k="brief">write-up</Term> of it from your answers. Everything later is built from it.
           </>
         }
         steps={[
-          "Under “Spark Session”, describe your idea in a few sentences and click “Write my brief”.",
+          "Under “Tell us about it”, describe your idea in a few sentences and click “Write it up”.",
           "Then click “Ask me the next question”. For each question, click Accept to take the suggested answer, Change it to write your own, or Skip it.",
-          "Read your brief further down. You can edit any box and click “Save my changes” (older versions are kept).",
-          "When you are happy, go to War Room in the left bar to have your idea reviewed.",
+          "Open “Read or edit your write-up” to check it. You can edit any box and click “Save my changes” (older versions are kept).",
+          "When you are happy, go on to “Test your idea”.",
         ]}
       />
-      {state?.stale.map((s) => (
+      {state?.stale.slice(0, 1).map((s) => (
         <p key={s.kind} className="lp-banner" role="status">
-          {staleMessage(s, s.kind === "war_room" ? "War Room report" : "landing page")}
+          {staleMessage(s, s.kind === "war_room" ? "idea review" : "web page")}
         </p>
       ))}
       <ProviderNotice />
 
-      <Section title="Spark Session" aside={latest && <span className="hint">brief v{latest.version}</span>}>
+      <Section title="Tell us about it" aside={latest && <span className="hint">saved version {latest.version}</span>}>
         {!latest ? (
           <>
             <p className="hint">
-              Describe your idea in your own words. The AI turns only what you say into a brief and lists what is still unknown. Nothing is made up.
+              Describe your idea in your own words. The AI writes up only what you say and lists what is still unknown. Nothing is made up.
             </p>
             <textarea rows={5} value={idea} placeholder="For example: an invoicing app for independent plumbers, who hate paperwork…" onChange={(e) => setIdea(e.target.value)} />
             <div className="actions lp-row">
               <button className="primary" disabled={job.busy || idea.trim().length < 10} onClick={() => void start()}>
-                Write my brief
+                Write it up
               </button>
               <Busy busy={job.busy} cancel={job.cancel} label="Reading your idea… " />
             </div>
           </>
         ) : (
           <>
-            <div className="lp-chips" aria-label="Topics your brief covers">
-              {state?.topics.map((t) => (
-                <span key={t.topic} className={`lp-chip ${t.covered ? "ok" : ""}`} title={t.covered ? "Your brief covers this" : `Still thin: ${t.missing.map(fieldLabel).join(", ")}`}>
-                  {t.covered ? "✓ " : "○ "}
-                  {TOPIC_LABELS[t.topic] ?? t.topic}
-                </span>
-              ))}
-            </div>
-            <p className="hint">A topic is ticked when its boxes in your brief are filled in. StartIt counts this itself; the AI does not decide it.</p>
+            {state && (
+              <p className="hint">
+                {state.topics.filter((t) => t.covered).length} of {state.topics.length} topics covered so far.
+              </p>
+            )}
             {pending ? (
               <div className="lp-card">
-                <small className="hint">{TOPIC_LABELS[pending.topic] ?? pending.topic} · asked by the AI ({pending.model})</small>
+                <small className="hint">{TOPIC_LABELS[pending.topic] ?? pending.topic} · asked by the AI</small>
                 <p className="lp-q">{pending.question}</p>
                 {pending.suggestion && (
                   <p>
@@ -191,8 +187,8 @@ export default function VenturePage({ venture }: { venture: Venture }) {
         )}
       </Section>
 
-      <Section title="Founder brief" aside={<span className="hint">{latest ? `v${latest.version}: ${latest.reason}` : "no brief yet"}</span>}>
-        <p className="hint">This is the one place everything else is built from: the War Room, Cofounder and landing page all read it. You can edit any box. Saving keeps the old version, so nothing is lost.</p>
+      <More label="Read or edit your write-up">
+      <Section title="Your write-up">
         <div className="lp-form">
           {BRIEF_FIELDS.map((f) => (
             <label key={f} className={LONG.has(f) ? "wide" : undefined}>
@@ -219,9 +215,12 @@ export default function VenturePage({ venture }: { venture: Venture }) {
         </div>
       </Section>
 
-      <Section title="Earlier versions of your brief">
+      </More>
+
+      <More label="History">
+      <Section title="Earlier versions">
         {history.length === 0 ? (
-          <p className="hint">No brief yet. Describe your idea in the Spark Session above to create the first version.</p>
+          <p className="hint">No brief yet. Describe your idea in the box above to create the first version.</p>
         ) : (
           <table>
             <thead>
@@ -235,7 +234,7 @@ export default function VenturePage({ venture }: { venture: Venture }) {
             <tbody>
               {history.map((v) => (
                 <tr key={v.version}>
-                  <td>v{v.version}</td>
+                  <td>{v.version}</td>
                   <td>{timeAgo(v.at)}</td>
                   <td>{v.reason}</td>
                   <td>
@@ -248,7 +247,7 @@ export default function VenturePage({ venture }: { venture: Venture }) {
         )}
         {diff && (
           <div className="lp-card">
-            <strong>Changes in v{diff.version}</strong>
+            <strong>Changes in version {diff.version}</strong>
             {diff.changes.length === 0 ? (
               <p className="hint">{diff.version <= 1 ? "This is the first version." : "No box was different."}</p>
             ) : (
@@ -272,6 +271,7 @@ export default function VenturePage({ venture }: { venture: Venture }) {
           empty="No question has been answered yet."
         />
       </Section>
+      </More>
     </>
   );
 }

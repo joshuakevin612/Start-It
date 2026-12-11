@@ -251,7 +251,7 @@ function Deployments({ workspaceId, project }: { workspaceId: string; project: V
       {building.length > 0 && <p className="hint" role="status">A version is being built. This list updates by itself every few seconds…</p>}
       {logs && (
         <>
-          <h3><Term k="buildlog">Build log</Term> of {logs.id}</h3>
+          <h3><Term k="buildlog">Build log</Term></h3>
           {logs.lines.length === 0 ? (
             <p className="hint">Vercel has not written any log lines for this version yet.</p>
           ) : (

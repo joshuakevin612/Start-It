@@ -106,7 +106,6 @@ export default function Tests({ workspaceId }: { workspaceId: string }) {
               <th>Result</th>
               <th>When</th>
               <th>Started by</th>
-              <th>Saved version</th>
               <th>Took</th>
               <th />
             </tr>
@@ -136,7 +135,6 @@ function RunRow({ run, open, toggle }: { run: TestRun; open: boolean; toggle: ()
         <td className={run.passed ? "ok" : "warn"}>{run.passed ? "Passed" : `Failed${run.exit_code === null ? "" : ` (error code ${run.exit_code})`}`}</td>
         <td title={when(run.at)}>{ago(run.at)}</td>
         <td>{run.trigger === "commit" ? "a new saved version" : "you"}</td>
-        <td>{run.head ? <code>{run.head.slice(0, 7)}</code> : "–"}</td>
         <td>{formatDuration(run.duration_ms)}</td>
         <td>
           <button aria-expanded={open} onClick={toggle}>
@@ -146,7 +144,7 @@ function RunRow({ run, open, toggle }: { run: TestRun; open: boolean; toggle: ()
       </tr>
       {open && (
         <tr>
-          <td colSpan={6}>
+          <td colSpan={5}>
             <div className="hint">{run.command}</div>
             <pre className="note dv-output">{run.output || "(no output)"}</pre>
             <div className="hint">Shows the end of the output, with passwords and keys blanked out.</div>
@@ -225,8 +223,7 @@ function ReviewPanel({
       {reviews?.map((r) => (
         <section key={r.id} className="dv-review">
           <div className="hint">
-            {SCOPES.find((s) => s.id === r.scope)?.label} · {when(r.at)} · {r.model}
-            {r.head && ` · at ${r.head.slice(0, 7)}`}
+            {SCOPES.find((s) => s.id === r.scope)?.label} · {when(r.at)}
           </div>
           <p>{r.summary}</p>
           {r.findings.length === 0 && <p className="hint">The AI found nothing to point out.</p>}

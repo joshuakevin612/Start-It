@@ -1,3 +1,4 @@
+import { plainAction, plainActor } from "../../lib/readable";
 import { useState, type DragEvent, type FormEvent } from "react";
 import HowTo from "../../components/HowTo";
 import Term from "../../components/Term";
@@ -55,14 +56,14 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
   };
 
   async function sendBack(card: Card) {
-    const notes = await ask(`What needs to change in task #${card.id}? Your note goes back to the agent.`, { input: true, confirmLabel: "Send back with this note" });
+    const notes = await ask(`What needs to change in “${card.title}”? Your note goes back to the agent.`, { input: true, confirmLabel: "Send back with this note" });
     if (notes) await act(() => api.taskReview(workspaceId, card.id, false, notes));
   }
 
   async function remove(card: Card) {
     const running = card.status === "doing" || card.status === "verifying";
     const note = running && card.assignee ? ` ${card.assignee} may be working on it right now.` : "";
-    if ((await ask(`Delete task #${card.id} "${card.title}"?${note} This cannot be undone.`, { confirmLabel: "Delete task" })) === null) return;
+    if ((await ask(`Delete the task “${card.title}”?${note} This cannot be undone.`, { confirmLabel: "Delete task" })) === null) return;
     await act(() => api.taskDelete(workspaceId, card.id));
   }
 
@@ -134,7 +135,7 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
                   onDragEnd={() => (setDragging(null), setOver(null))}
                 >
                   <div className="dv-card-title">
-                    <span className="hint">#{card.id}</span> {card.title}
+                    {card.title}
                   </div>
                   <div className="dv-badges">
                     <span className="dv-badge">{card.assignee || "any agent"}</span>
@@ -154,7 +155,7 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
                     {card.editable && <button onClick={() => setEditing(card)}>Edit task</button>}
                     {card.reviewable && (
                       <>
-                        <button onClick={() => void act(() => api.taskReview(workspaceId, card.id, true, "")).then((ok) => ok && say(`Task #${card.id} approved`))}>Approve the work</button>
+                        <button onClick={() => void act(() => api.taskReview(workspaceId, card.id, true, "")).then((ok) => ok && say("Task approved"))}>Approve the work</button>
                         <button onClick={() => void sendBack(card)}>Send back</button>
                       </>
                     )}
@@ -220,7 +221,7 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
             <ul className="dv-list">
               {data.activity.map((e) => (
                 <li key={e.id}>
-                  <span className="hint">{ago(e.at)}</span> {e.actor} {e.action} {e.target}
+                  <span className="hint">{ago(e.at)}</span> {plainActor(e.actor)}: {plainAction(e.action)}
                   {e.outcome !== "ok" && <span className="warn"> — {e.outcome}</span>}
                 </li>
               ))}
@@ -235,7 +236,7 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
             <ul className="dv-list">
               {data.commits.map((c) => (
                 <li key={c.hash} title={when(c.at * 1000)}>
-                  <code>{c.hash}</code> {c.subject} <span className="hint">{c.author}, {ago(c.at * 1000)}</span>
+                  {c.subject} <span className="hint">{c.author}, {ago(c.at * 1000)}</span>
                 </li>
               ))}
             </ul>
@@ -256,7 +257,7 @@ function EditCard({ card, agents, close, save }: { card: Card; agents: string[];
         void save({ ...f, priority: Number(f.priority) });
       }}
     >
-      <b>Edit task #{card.id}</b>
+      <b>Edit task</b>
       <label>
         What needs doing
         <input autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />

@@ -97,7 +97,7 @@ await send("Runtime.enable");
 await send("Log.enable");
 await send("Page.enable");
 problems.length = 0; // enabling replays old log entries; only count this run's
-// Pretend this is the very first launch: Start here is shown and every help box is open.
+// Pretend this is the very first launch: the guided path is shown and the coding tools are off.
 await page(`localStorage.clear()`);
 await send("Page.reload");
 await new Promise((r) => setTimeout(r, 1500));
@@ -105,15 +105,16 @@ await new Promise((r) => setTimeout(r, 1500));
 // Chromium only sends window focus events to a focused window; a test run may not have one.
 const focus = () => page(`window.dispatchEvent(new Event("focus"))`);
 
-await until(`!!document.querySelector(".start [data-step]")`, "Start here page");
-check(await page(`document.querySelector(".rail > button").textContent.trim() === "Start here"`), "Start here is the first item on the rail");
-check(await page(`document.querySelectorAll(".start [data-step]").length === 8`), "Start here lists the eight steps");
-await until(`document.querySelector('.start [data-step="folder"]')?.dataset.done === "true"`, "folder step read from real state");
-check(true, "Start here ticks 'Open a project folder' because a folder really is open");
-check(await page(`document.querySelector('.start [data-step="publish"]').dataset.done !== "true"`), "Start here does not claim a page was published");
-await until(`document.querySelector('.start [data-step="key"]').dataset.done !== "null"`, "key step read");
-check(await page(`!!document.querySelector('.start .howto [aria-expanded="true"]')`), "Start here help box is open on first launch");
-check(await page(`document.querySelector('.start .howto').innerText.includes("What this is") && document.querySelector('.start .howto').innerText.includes("How to use it")`), "help box has 'What this is' and 'How to use it'");
+await until(`!!document.querySelector(".start [data-step]")`, "Home");
+check(await page(`document.querySelectorAll(".start [data-step]").length === 5 && !document.querySelector(".mode-switch")`), "a first launch shows the five-step path and no coding tools");
+check(await page(`document.querySelector('.start [data-step="page"]').dataset.done !== "true"`), "Home does not claim a page was published");
+
+// This script tests the coding half, so turn it on.
+await page(`localStorage.setItem("startit.codeMode", "1")`);
+await send("Page.reload");
+await new Promise((r) => setTimeout(r, 1500));
+await until(`!!document.querySelector(".mode-switch")`, "coding tools");
+await click(".mode-switch button", "Code");
 await click(".rail button", "Files");
 await until(sees("hello.ts"), "file tree");
 check(await page(`!!document.querySelector('aside [data-howto="files"]')`), "Files page shows its help box");
@@ -243,8 +244,8 @@ check(true, "editor shows outside changes after a diff view");
 await click(".rail button", "Audit");
 await until(sees("Record check passed"), "audit verification");
 check(await page(`!!document.querySelector('[data-howto="audit"]')`), "Audit page shows its help box");
-check(await page(sees("git.commit")), "audit log records the commit and verifies");
-check(await page(sees("file.write (approved by user)")), "audit log records the approved assistant edit");
+check(await page(sees("Git commit")), "audit log records the commit and verifies");
+check(await page(sees("File write")), "audit log records the approved assistant edit");
 
 await click(".rail button", "Settings");
 await until(sees("AI keys and accounts"), "settings");

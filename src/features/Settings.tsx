@@ -1,3 +1,4 @@
+import { useCodeMode } from "../nav";
 import { useCallback, useEffect, useState } from "react";
 import ErrorLine from "../components/ErrorLine";
 import HowTo from "../components/HowTo";
@@ -7,6 +8,7 @@ import { goTo } from "../nav";
 import { useStore } from "../store";
 
 export default function Settings() {
+  const code = useCodeMode();
   const { fail } = useStore();
   const [providers, setProviders] = useState<ProviderView[]>([]);
   const [calls, setCalls] = useState<ModelCall[]>([]);
@@ -31,6 +33,11 @@ export default function Settings() {
           "Look at “Recent AI requests” if you want to see what was asked, how long it took and what it cost.",
         ]}
       />
+      <h2>Coding tools</h2>
+      <label className="check-line">
+        <input type="checkbox" checked={code.on} onChange={(e) => code.set(e.target.checked)} /> I write code: show the coding tools
+      </label>
+      <p className="hint">Leave this off unless you build software yourself. It adds a Code area with a file editor, a terminal and AI coding helpers.</p>
       <h2>Background running</h2>
       <label className="check">
         <input
@@ -59,9 +66,11 @@ export default function Settings() {
         Open the Keys page
       </button>
 
+      {code.on && (
+      <>
       <h2>Recent AI requests</h2>
       {calls.length === 0 ? (
-        <p className="hint">Nothing has been sent to an AI yet. Requests appear here after you use the Assistant, the Spark Session or the War Room.</p>
+        <p className="hint">Nothing has been sent to an AI yet. Requests appear here after you use any of the AI buttons.</p>
       ) : (
         <table>
           <thead>
@@ -91,6 +100,8 @@ export default function Settings() {
             ))}
           </tbody>
         </table>
+      )}
+      </>
       )}
     </div>
   );

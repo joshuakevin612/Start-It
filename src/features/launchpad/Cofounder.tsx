@@ -50,21 +50,21 @@ export default function Cofounder({ venture }: { venture: Venture }) {
   }
 
   async function clear() {
-    if ((await ask(`Delete the whole Cofounder conversation for "${venture.name}"? It cannot be brought back.`, { confirmLabel: "Delete conversation" })) === null) return;
+    if ((await ask(`Delete the whole conversation for "${venture.name}"? It cannot be brought back.`, { confirmLabel: "Delete conversation" })) === null) return;
     await launchpadApi.cofounderClear(id).then(() => setMessages([]), fail);
   }
 
   return (
     <div className="lp-chat">
       <div className="lp-section-head">
-        <h2>Cofounder</h2>
+        <h2>Ask for advice</h2>
         <button disabled={!messages.length || !!pending} onClick={() => void clear()}>
           Delete conversation
         </button>
       </div>
       <HowTo
         id="cofounder"
-        what="A chat with an AI business partner. Before it answers, it is shown your brief, your latest War Room result, whether your landing page exists and how many real leads you have, so its advice is about your idea, not generic."
+        what="A chat with an AI business partner. Before it answers, it is shown your brief, your latest idea review, whether your web page exists and how many people have signed up, so its advice is about your idea, not generic."
         steps={[
           "Type a question in the box at the bottom, for example “What should I charge?” or “Write a cold email to a plumber”.",
           "Press Enter to send. Shift+Enter starts a new line.",
@@ -76,7 +76,7 @@ export default function Cofounder({ venture }: { venture: Venture }) {
         {!messages.length && !pending && <p className="hint">No messages yet. Ask about strategy, a change of direction, your page text or a cold email.</p>}
         {messages.map((m, i) => (
           <div key={i} className={`message ${m.role}`}>
-            <small>{m.role === "user" ? "You" : (m.model ?? "Cofounder")}</small>
+            <small>{m.role === "user" ? "You" : "Advisor"}</small>
             <p>{m.content}</p>
           </div>
         ))}
@@ -87,7 +87,7 @@ export default function Cofounder({ venture }: { venture: Venture }) {
               <p>{pending.question}</p>
             </div>
             <div className="message assistant">
-              <small>{pending.model || "Waiting for the AI…"}</small>
+              <small>{pending.model ? "Advisor" : "Waiting for the AI…"}</small>
               {pending.notes.map((n) => (
                 <p className="warn" key={n}>
                   {n}; trying your next AI account.

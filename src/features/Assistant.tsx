@@ -108,7 +108,7 @@ export default function Assistant() {
         )}
         {messages.map((m, i) => (
           <div key={i} className={`message ${m.role}`}>
-            <small>{m.role === "user" ? "You" : (m.model ?? "Assistant")}</small>
+            <small>{m.role === "user" ? "You" : "Assistant"}</small>
             {body(m.content, m.context_path)}
           </div>
         ))}
@@ -119,7 +119,7 @@ export default function Assistant() {
               <p>{shown.question}</p>
             </div>
             <div className="message assistant">
-              <small>{shown.model || "Waiting for the AI…"}</small>
+              <small>{shown.model ? "Assistant" : "Waiting for the AI…"}</small>
               {shown.notes.map((n) => (
                 <p className="warn" key={n}>
                   {n}; trying your next AI account.

@@ -1,6 +1,3 @@
-/** How many visits to a page show its "How to use it" box open before it starts closed. */
-export const SHOW_FIRST = 3;
-
 export type HowToState = { visits: number; pref?: "open" | "closed" };
 
 export function parseHowTo(raw: string | null): HowToState {
@@ -15,9 +12,9 @@ export function parseHowTo(raw: string | null): HowToState {
   return { visits: 0 };
 }
 
-/** Open for the first few visits; after that closed. A choice the owner made always wins. */
+/** Closed until the owner opens it: each page already says what to do, and more at once overwhelms. */
 export function isHowToOpen(s: HowToState): boolean {
-  return s.pref ? s.pref === "open" : s.visits < SHOW_FIRST;
+  return s.pref === "open";
 }
 
 export const howToKey = (id: string) => `startit.howto.${id}`;

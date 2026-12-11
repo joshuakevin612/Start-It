@@ -142,7 +142,7 @@ function CandidateRow({ c, checked, toggle }: { c: Candidate; checked: boolean; 
     <li className={c.relevant ? "" : "dv-skip"}>
       <label className="check">
         <input type="checkbox" checked={checked} onChange={toggle} />
-        <code>{c.short}</code> {c.subject}
+        {c.subject}
       </label>
       <span className="hint">
         {c.author}, {ago(c.at * 1000)} · {c.relevant ? `good to write about: ${c.reason}` : `probably not worth a post: ${c.reason}`}
@@ -174,7 +174,7 @@ function PostCard({ post, workspaceId, act, connected, ask }: { post: Post; work
     <section className="dv-post">
       <div className="hint">
         <span className={`dv-badge ${post.status === "failed" ? "warn" : ""}`}>{STATUS[post.status] ?? post.status}</span> from {post.commits.length} saved version
-        {post.commits.length === 1 ? "" : "s"} · {post.model ? `drafted by ${post.model}` : "written by you"} · {ago(post.created_at)}
+        {post.commits.length === 1 ? "" : "s"} · {post.model ? "drafted by AI" : "written by you"} · {ago(post.created_at)}
         {post.scheduled_at && <> · scheduled for {when(post.scheduled_at)}</>}
       </div>
       {post.error && (
