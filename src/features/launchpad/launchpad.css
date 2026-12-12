@@ -56,3 +56,8 @@
 .lead-draft pre, .lead-event { white-space: pre-wrap; }
 .lead-form label.check { display: flex; flex-direction: row; gap: 6px; align-items: center; }
 .testimonial blockquote { margin: 0 0 4px; }
+
+.prospect blockquote { margin: 6px 0; padding: 4px 10px; border-left: 3px solid var(--muted); font-size: 13px; }
+.prospect .pill { font-size: 12px; padding: 2px 8px; border: 1px solid var(--muted); }
+.prospect .pill.confirmed { border-color: #2e9e5b; }
+.prospect .pill.unconfirmed { border-color: #c0392b; }

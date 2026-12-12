@@ -16,10 +16,23 @@ pub async fn json_call<T>(
     max_tokens: u32,
     parse: impl Fn(serde_json::Value) -> Result<T>,
 ) -> Result<(T, String)> {
+    json_call_with(db, cancel, system, user, max_tokens, false, parse).await
+}
+
+/// Like `json_call`; with `web_search` the provider looks things up on the live web first.
+pub async fn json_call_with<T>(
+    db: &Db,
+    cancel: &CancellationToken,
+    system: &str,
+    user: &str,
+    max_tokens: u32,
+    web_search: bool,
+    parse: impl Fn(serde_json::Value) -> Result<T>,
+) -> Result<(T, String)> {
     let mut messages = vec![Message { role: "user".into(), content: user.into() }];
     let mut last = String::new();
     for attempt in 0..2 {
-        let request = ChatRequest { system: system.into(), messages: messages.clone(), max_tokens };
+        let request = ChatRequest { system: system.into(), messages: messages.clone(), max_tokens, web_search };
         let out = gateway::complete(db, &request, cancel).await?;
         match gateway::extract_json(&out.text).and_then(&parse) {
             Ok(value) => return Ok((value, out.model)),

@@ -149,7 +149,7 @@ pub fn build_request(db: &Db, venture_id: &str, text: &str) -> Result<ChatReques
         messages.remove(0);
     }
     messages.push(Message { role: "user".into(), content: text.to_string() });
-    Ok(ChatRequest { system: system_prompt(db, venture_id)?, messages, max_tokens: 4096 })
+    Ok(ChatRequest { system: system_prompt(db, venture_id)?, messages, max_tokens: 4096, web_search: false })
 }
 
 #[cfg(test)]

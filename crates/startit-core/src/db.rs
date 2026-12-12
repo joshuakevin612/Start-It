@@ -121,6 +121,21 @@ CREATE TABLE leads (
        id INTEGER PRIMARY KEY, venture_id TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL,
        quote TEXT NOT NULL, status TEXT NOT NULL, source TEXT NOT NULL, created_at INTEGER NOT NULL,
        external_id TEXT UNIQUE);",
+    // Prospector: the ideal customer description per venture, and the real companies found for it.
+    // Contact details are only ever copied from a page the app opened itself.
+    "CREATE TABLE prospect_icp (venture_id TEXT PRIMARY KEY, icp TEXT NOT NULL, updated_at INTEGER NOT NULL);
+     CREATE TABLE prospects (
+       id INTEGER PRIMARY KEY, venture_id TEXT NOT NULL, company TEXT NOT NULL, website TEXT NOT NULL,
+       site_key TEXT NOT NULL, why_fit TEXT NOT NULL, source_url TEXT NOT NULL, evidence TEXT NOT NULL,
+       source_check TEXT NOT NULL, contact_name TEXT NOT NULL, contact_role TEXT NOT NULL,
+       name_on_page INTEGER NOT NULL, email TEXT, email_page TEXT, status TEXT NOT NULL,
+       lead_id INTEGER, found_at INTEGER NOT NULL, UNIQUE(venture_id, site_key));",
+    // Growth items: Raise Room documents, Signal drafts, Nightshift events and comment drafts.
+    // Everything starts as a draft; nothing here is ever sent or posted by the app.
+    "CREATE TABLE growth_items (
+       id INTEGER PRIMARY KEY, venture_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
+       status TEXT NOT NULL, source_url TEXT, source_check TEXT, created_at INTEGER NOT NULL);
+     CREATE INDEX growth_items_venture ON growth_items(venture_id, kind);",
 ];
 
 pub fn now_ms() -> i64 {

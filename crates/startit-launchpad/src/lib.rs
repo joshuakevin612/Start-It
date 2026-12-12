@@ -3,10 +3,12 @@
 pub mod blob;
 pub mod cofounder;
 pub mod crm;
+pub mod growth;
 pub mod landing;
 pub mod leads;
 pub mod llm;
 pub mod moodboard;
+pub mod prospector;
 pub mod render;
 pub mod spark;
 pub mod testimonials;

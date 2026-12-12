@@ -12,6 +12,8 @@ use startit_launchpad::moodboard::{self, Analysis, Profile};
 use startit_launchpad::spark::{self, Answered, TopicStatus, Turn};
 use startit_launchpad::venture::{self, Brief, BriefVersion, FieldChange, StaleItem, Venture};
 use startit_launchpad::war_room::{self, Progress, Report};
+use startit_launchpad::growth::{self, Analytics, Item};
+use startit_launchpad::prospector::{self, Icp, Prospect};
 use startit_launchpad::{cofounder, crm, leads, testimonials};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -400,6 +402,99 @@ pub async fn crm_draft(app: S<'_>, lp: L<'_>, lead_id: i64, reply: String, reque
     let job = Job::start(&lp, request_id);
     let result = crm::draft(&app.db, lead_id, &reply, &job.token).await;
     log(&app, "crm.draft", &lead_id.to_string(), result)
+}
+
+// ---------- Prospector ----------
+
+#[tauri::command(async)]
+pub fn prospector_icp(app: S, venture_id: String) -> Result<Option<Icp>> {
+    prospector::get_icp(&app.db, &venture_id)
+}
+
+#[tauri::command(async)]
+pub fn prospector_save_icp(app: S, venture_id: String, icp: Icp) -> Result<Icp> {
+    let result = prospector::save_icp(&app.db, &venture_id, icp);
+    log(&app, "prospector.save_icp", &venture_id, result)
+}
+
+#[tauri::command]
+pub async fn prospector_draft_icp(app: S<'_>, lp: L<'_>, venture_id: String, request_id: String) -> Result<Icp> {
+    let job = Job::start(&lp, request_id);
+    let result = prospector::draft_icp(&app.db, &venture_id, &job.token).await;
+    log(&app, "prospector.draft_icp", &venture_id, result)
+}
+
+#[tauri::command]
+pub async fn prospector_search(app: S<'_>, lp: L<'_>, venture_id: String, request_id: String) -> Result<Vec<Prospect>> {
+    let job = Job::start(&lp, request_id);
+    let result = prospector::search(&app.db, &venture_id, &job.token).await;
+    log(&app, "prospector.search", &venture_id, result)
+}
+
+#[tauri::command(async)]
+pub fn prospector_list(app: S, venture_id: String) -> Result<Vec<Prospect>> {
+    prospector::list(&app.db, &venture_id)
+}
+
+#[tauri::command(async)]
+pub fn prospector_dismiss(app: S, id: i64) -> Result<()> {
+    log(&app, "prospector.dismiss", &id.to_string(), prospector::dismiss(&app.db, id))
+}
+
+#[tauri::command(async)]
+pub fn prospector_restore(app: S, id: i64) -> Result<()> {
+    log(&app, "prospector.restore", &id.to_string(), prospector::restore(&app.db, id))
+}
+
+#[tauri::command(async)]
+pub fn prospector_add_to_people(app: S, id: i64) -> Result<i64> {
+    log(&app, "prospector.add_to_people", &id.to_string(), prospector::add_to_people(&app.db, id))
+}
+
+// ---------- Raise Room, Signal, Nightshift, analytics ----------
+
+#[tauri::command(async)]
+pub fn growth_list(app: S, venture_id: String, prefix: String) -> Result<Vec<Item>> {
+    growth::list(&app.db, &venture_id, &prefix)
+}
+
+#[tauri::command]
+pub async fn growth_generate(app: S<'_>, lp: L<'_>, venture_id: String, kind: String, note: String, request_id: String) -> Result<Item> {
+    let job = Job::start(&lp, request_id);
+    let result = growth::generate(&app.db, &venture_id, &kind, &note, &job.token).await;
+    log(&app, "growth.generate", &kind, result)
+}
+
+#[tauri::command]
+pub async fn growth_discover(app: S<'_>, lp: L<'_>, venture_id: String, kind: String, request_id: String) -> Result<Vec<Item>> {
+    let job = Job::start(&lp, request_id);
+    let result = growth::discover(&app.db, &venture_id, &kind, &job.token).await;
+    log(&app, "growth.discover", &kind, result)
+}
+
+#[tauri::command(async)]
+pub fn growth_set_status(app: S, id: i64, status: String) -> Result<()> {
+    log(&app, "growth.set_status", &format!("{id} {status}"), growth::set_status(&app.db, id, &status))
+}
+
+#[tauri::command(async)]
+pub fn growth_edit(app: S, id: i64, title: String, body: String) -> Result<()> {
+    log(&app, "growth.edit", &id.to_string(), growth::edit(&app.db, id, &title, &body))
+}
+
+#[tauri::command(async)]
+pub fn growth_delete(app: S, id: i64) -> Result<()> {
+    log(&app, "growth.delete", &id.to_string(), growth::delete(&app.db, id))
+}
+
+#[tauri::command(async)]
+pub fn growth_agenda(app: S, venture_id: String) -> Result<Vec<String>> {
+    growth::agenda(&app.db, &venture_id)
+}
+
+#[tauri::command(async)]
+pub fn growth_analytics(app: S, venture_id: String) -> Result<Analytics> {
+    growth::analytics(&app.db, &venture_id)
 }
 
 // ---------- Testimonials ----------

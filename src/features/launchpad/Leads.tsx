@@ -4,8 +4,11 @@ import HowTo from "../../components/HowTo";
 import Term from "../../components/Term";
 import { goTo } from "../../nav";
 import { useStore } from "../../store";
+import More from "../../components/More";
 import { Section } from "./common";
 import LeadPanel from "./LeadPanel";
+import Prospector from "./Prospector";
+import { Analytics } from "./Growth";
 import { STAGES, stageLabel } from "./lib";
 
 export default function Leads({ venture }: { venture: Venture }) {
@@ -158,6 +161,12 @@ export default function Leads({ venture }: { venture: Venture }) {
           )}
         </>
       )}
+      <More label="Numbers">
+        <Analytics venture={venture} />
+      </More>
+      <More label="Find companies that may need this">
+        <Prospector venture={venture} onAdded={() => void load()} />
+      </More>
     </>
   );
 }

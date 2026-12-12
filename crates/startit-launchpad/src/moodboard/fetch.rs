@@ -16,6 +16,38 @@ pub enum Kind {
 #[derive(Clone)]
 pub struct Fetcher {
     client: reqwest::Client,
+    /// Refuse addresses that point at this computer or a private network (for model-supplied links).
+    public_only: bool,
+}
+
+/// True for localhost, private and link-local addresses, and names that only work inside a network.
+pub fn is_private_host(url: &Url) -> bool {
+    use std::net::{IpAddr, Ipv6Addr};
+    match url.host() {
+        None => true,
+        Some(url::Host::Ipv4(ip)) => private_v4(ip),
+        Some(url::Host::Ipv6(ip)) => {
+            ip.is_loopback()
+                || ip.is_unspecified()
+                || (ip.segments()[0] & 0xfe00) == 0xfc00
+                || (ip.segments()[0] & 0xffc0) == 0xfe80
+                || ip.to_ipv4_mapped().is_some_and(private_v4)
+                || ip == Ipv6Addr::LOCALHOST
+        }
+        Some(url::Host::Domain(d)) => {
+            let d = d.trim_end_matches('.').to_ascii_lowercase();
+            !d.contains('.')
+                || d == "localhost"
+                || [".localhost", ".local", ".internal", ".lan", ".home", ".corp"].iter().any(|s| d.ends_with(s))
+                || d.parse::<IpAddr>().is_ok_and(|ip| matches!(ip, IpAddr::V4(v) if private_v4(v)))
+        }
+    }
+}
+
+fn private_v4(ip: std::net::Ipv4Addr) -> bool {
+    let o = ip.octets();
+    ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified() || ip.is_broadcast()
+        || o[0] == 0 || (o[0] == 100 && (64..128).contains(&o[1]))
 }
 
 fn host(url: &Url) -> String {
@@ -31,7 +63,12 @@ impl Fetcher {
             .timeout(Duration::from_secs(15))
             .build()
             .map_err(|e| Error::Service(e.to_string()))?;
-        Ok(Self { client })
+        Ok(Self { client, public_only: false })
+    }
+
+    /// A fetcher that refuses this computer and private networks, on every redirect too.
+    pub fn public_only() -> Result<Self> {
+        Ok(Self { public_only: true, ..Self::new()? })
     }
 
     /// Fetch text, following up to five redirects. Returns the final URL and the body.
@@ -40,6 +77,9 @@ impl Fetcher {
         for _ in 0..=MAX_REDIRECTS {
             if !matches!(current.scheme(), "http" | "https") {
                 return Err(Error::Service(format!("{current} is not an http or https address")));
+            }
+            if self.public_only && is_private_host(&current) {
+                return Err(Error::Service(format!("{} is not a public website", host(&current))));
             }
             let mut response = self
                 .client
@@ -92,5 +132,31 @@ impl Fetcher {
             return Ok((current, String::from_utf8_lossy(&body).into_owned()));
         }
         Err(Error::Service(format!("{url} redirected more than {MAX_REDIRECTS} times")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn private_and_local_addresses_are_refused_public_ones_are_not() {
+        for bad in [
+            "http://localhost/x", "http://127.0.0.1:8080", "http://10.1.2.3", "http://192.168.0.5", "http://172.16.0.1",
+            "http://169.254.169.254/latest", "http://[::1]/", "http://[fd00::1]/", "http://[::ffff:127.0.0.1]/", "http://intranet/",
+            "http://printer.local/", "http://db.internal/", "http://0.0.0.0/", "http://100.64.0.1/",
+        ] {
+            assert!(is_private_host(&Url::parse(bad).unwrap()), "{bad} should be refused");
+        }
+        for good in ["https://example.com", "https://www.acme.co.uk/about", "http://8.8.8.8/", "https://[2606:4700::1111]/"] {
+            assert!(!is_private_host(&Url::parse(good).unwrap()), "{good} should be allowed");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_public_only_fetcher_never_connects_to_this_computer() {
+        let fetcher = Fetcher::public_only().unwrap();
+        let err = fetcher.get(&Url::parse("http://127.0.0.1:9/").unwrap(), Kind::Page).await.unwrap_err().to_string();
+        assert!(err.contains("not a public website"), "{err}");
     }
 }

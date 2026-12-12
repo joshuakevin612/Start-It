@@ -160,7 +160,67 @@ export type Testimonial = {
   created_at: number;
 };
 
+export type Icp = { who: string; size: string; pain: string; where_to_find: string; avoid: string };
+export type Prospect = {
+  id: number;
+  venture_id: string;
+  company: string;
+  website: string;
+  why_fit: string;
+  source_url: string;
+  evidence: string;
+  source_check: "confirmed" | "partial" | "unconfirmed";
+  contact_name: string;
+  contact_role: string;
+  name_on_page: boolean;
+  email: string | null;
+  email_page: string | null;
+  status: "new" | "saved" | "dismissed";
+  lead_id: number | null;
+  found_at: number;
+};
+
+export type GrowthItem = {
+  id: number;
+  venture_id: string;
+  kind: string;
+  title: string;
+  body: string;
+  status: "draft" | "approved" | "rejected" | "done";
+  source_url: string | null;
+  source_check: "confirmed" | "partial" | "unconfirmed" | null;
+  created_at: number;
+};
+export type Analytics = {
+  people: number;
+  by_stage: [string, number][];
+  per_week: [number, number][];
+  from_page: number;
+  added_by_hand: number;
+  testimonials_approved: number;
+  companies_found: number;
+  companies_confirmed: number;
+  drafts: number;
+  done: number;
+};
+
 export const launchpadApi = {
+  growthItems: (ventureId: string, prefix: string) => invoke<GrowthItem[]>("growth_list", { ventureId, prefix }),
+  growthWrite: (ventureId: string, kind: string, note: string, requestId: string) => invoke<GrowthItem>("growth_generate", { ventureId, kind, note, requestId }),
+  growthFind: (ventureId: string, kind: string, requestId: string) => invoke<GrowthItem[]>("growth_discover", { ventureId, kind, requestId }),
+  growthStatus: (id: number, status: GrowthItem["status"]) => invoke<void>("growth_set_status", { id, status }),
+  growthEdit: (id: number, title: string, body: string) => invoke<void>("growth_edit", { id, title, body }),
+  growthDelete: (id: number) => invoke<void>("growth_delete", { id }),
+  agenda: (ventureId: string) => invoke<string[]>("growth_agenda", { ventureId }),
+  analytics: (ventureId: string) => invoke<Analytics>("growth_analytics", { ventureId }),
+  icp: (ventureId: string) => invoke<Icp | null>("prospector_icp", { ventureId }),
+  saveIcp: (ventureId: string, icp: Icp) => invoke<Icp>("prospector_save_icp", { ventureId, icp }),
+  draftIcp: (ventureId: string, requestId: string) => invoke<Icp>("prospector_draft_icp", { ventureId, requestId }),
+  searchProspects: (ventureId: string, requestId: string) => invoke<Prospect[]>("prospector_search", { ventureId, requestId }),
+  prospects: (ventureId: string) => invoke<Prospect[]>("prospector_list", { ventureId }),
+  dismissProspect: (id: number) => invoke<void>("prospector_dismiss", { id }),
+  restoreProspect: (id: number) => invoke<void>("prospector_restore", { id }),
+  prospectToPeople: (id: number) => invoke<number>("prospector_add_to_people", { id }),
   testimonials: (ventureId: string) => invoke<Testimonial[]>("testimonials_list", { ventureId }),
   addTestimonial: (ventureId: string, name: string, role: string, quote: string, consent: boolean) =>
     invoke<void>("testimonials_add", { ventureId, name, role, quote, consent }),

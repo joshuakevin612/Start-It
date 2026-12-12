@@ -90,6 +90,15 @@ pub async fn mock_model(reply: impl Fn(&str) -> Option<String> + Send + Sync + '
 
 /// Save a provider that points at the mock. Ids are unique so tests never share keychain entries.
 pub fn add_provider(db: &Db, url: &str) {
+    add_provider_model(db, url, "mock-model");
+}
+
+/// Like `add_provider`, with a model name the gateway treats as able to search the web.
+pub fn add_search_provider(db: &Db, url: &str) {
+    add_provider_model(db, url, "mock-search");
+}
+
+fn add_provider_model(db: &Db, url: &str, model: &str) {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     gateway::save_provider(
@@ -99,7 +108,7 @@ pub fn add_provider(db: &Db, url: &str) {
             kind: Kind::OpenaiCompatible,
             label: "mock".into(),
             base_url: url.into(),
-            model: "mock-model".into(),
+            model: model.into(),
             priority: 1,
             enabled: true,
             input_price: None,

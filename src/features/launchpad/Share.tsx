@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { launchpadApi, type Venture } from "../../ipc/launchpad";
 import { goTo } from "../../nav";
 import { useStore } from "../../store";
+import More from "../../components/More";
 import { Section } from "./common";
+import { Nightshift, Signal } from "./Growth";
 
 export default function Share({ venture }: { venture: Venture }) {
   const { fail, say } = useStore();
@@ -44,6 +46,16 @@ export default function Share({ venture }: { venture: Venture }) {
     setBusy(false);
   }
 
+  const tools = (
+    <>
+        <More label="Write posts and emails to share it">
+          <Signal venture={venture} />
+        </More>
+        <More label="This week and what to join">
+          <Nightshift venture={venture} />
+        </More>
+    </>
+  );
   if (url === undefined) return <p className="hint">Loading…</p>;
   if (url === null)
     return (
@@ -52,6 +64,7 @@ export default function Share({ venture }: { venture: Venture }) {
         <button className="primary" onClick={() => goTo("landing")}>
           Go to your page
         </button>
+        {tools}
       </Section>
     );
   return (
@@ -75,6 +88,7 @@ export default function Share({ venture }: { venture: Venture }) {
           {busy ? "Checking…" : "Check for new sign-ups"}
         </button>
       </Section>
+      {tools}
     </>
   );
 }

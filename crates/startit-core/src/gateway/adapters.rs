@@ -11,6 +11,19 @@ pub enum Piece {
     Error(String),
 }
 
+/// Whether this provider and model can look things up on the web while answering.
+pub fn can_search(p: &Provider) -> bool {
+    match p.kind {
+        Kind::Anthropic | Kind::Gemini => true,
+        // Chat completions search the web only through search models (OpenAI's "-search-" models,
+        // Perplexity's "sonar", OpenRouter's ":online"); other models would only guess.
+        Kind::Openai | Kind::OpenaiCompatible => {
+            let m = p.model.to_lowercase();
+            m.contains("search") || m.contains("sonar") || m.ends_with(":online")
+        }
+    }
+}
+
 pub fn request(
     client: &reqwest::Client,
     p: &Provider,
@@ -24,10 +37,16 @@ pub fn request(
             .post(format!("{base}/v1/messages"))
             .header("x-api-key", key)
             .header("anthropic-version", "2023-06-01")
-            .json(&json!({
-                "model": p.model, "max_tokens": req.max_tokens, "system": req.system,
-                "messages": req.messages, "stream": true,
-            })),
+            .json(&{
+                let mut body = json!({
+                    "model": p.model, "max_tokens": req.max_tokens, "system": req.system,
+                    "messages": req.messages, "stream": true,
+                });
+                if req.web_search {
+                    body["tools"] = json!([{ "type": "web_search_20250305", "name": "web_search", "max_uses": 6 }]);
+                }
+                body
+            }),
         Kind::Gemini => {
             let contents: Vec<Value> = req
                 .messages
@@ -41,11 +60,17 @@ pub fn request(
             client
                 .post(format!("{base}/models/{}:streamGenerateContent?alt=sse", p.model))
                 .header("x-goog-api-key", key)
-                .json(&json!({
-                    "systemInstruction": { "parts": [{ "text": req.system }] },
-                    "contents": contents,
-                    "generationConfig": { "maxOutputTokens": req.max_tokens },
-                }))
+                .json(&{
+                    let mut body = json!({
+                        "systemInstruction": { "parts": [{ "text": req.system }] },
+                        "contents": contents,
+                        "generationConfig": { "maxOutputTokens": req.max_tokens },
+                    });
+                    if req.web_search {
+                        body["tools"] = json!([{ "google_search": {} }]);
+                    }
+                    body
+                })
         }
         Kind::Openai | Kind::OpenaiCompatible => {
             let mut messages = vec![json!({ "role": "system", "content": req.system })];
@@ -57,6 +82,9 @@ pub fn request(
             // OpenAI renamed this field; compatible servers still expect the old name.
             let field = if p.kind == Kind::Openai { "max_completion_tokens" } else { "max_tokens" };
             body[field] = json!(req.max_tokens);
+            if req.web_search && p.kind == Kind::Openai {
+                body["web_search_options"] = json!({});
+            }
             let builder = client.post(format!("{base}/chat/completions")).json(&body);
             if key.is_empty() {
                 builder
@@ -217,6 +245,37 @@ pub fn parse(kind: Kind, data: &str) -> Vec<Piece> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn provider(kind: Kind, model: &str) -> Provider {
+        Provider {
+            id: "p".into(), kind, label: "p".into(), base_url: kind.default_base_url().into(), model: model.into(),
+            priority: 1, enabled: true, input_price: None, output_price: None,
+        }
+    }
+
+    #[test]
+    fn web_search_is_requested_only_from_providers_that_can_do_it() {
+        let client = reqwest::Client::new();
+        let body = |p: &Provider, web_search: bool| {
+            let req = ChatRequest { system: "s".into(), messages: vec![], max_tokens: 10, web_search };
+            let built = request(&client, p, Some("k"), &req).build().unwrap();
+            String::from_utf8(built.body().unwrap().as_bytes().unwrap().to_vec()).unwrap()
+        };
+        let claude = provider(Kind::Anthropic, "claude-x");
+        let gemini = provider(Kind::Gemini, "gemini-x");
+        let search = provider(Kind::Openai, "gpt-x-search-preview");
+        assert!(can_search(&claude) && can_search(&gemini) && can_search(&search));
+        assert!(!can_search(&provider(Kind::Openai, "gpt-x")));
+        assert!(!can_search(&provider(Kind::OpenaiCompatible, "llama3")));
+        assert!(can_search(&provider(Kind::OpenaiCompatible, "sonar-pro")));
+        assert!(body(&claude, true).contains("web_search_20250305"));
+        assert!(body(&gemini, true).contains("google_search"));
+        assert!(body(&search, true).contains("web_search_options"));
+        for p in [&claude, &gemini, &search] {
+            let plain = body(p, false);
+            assert!(!plain.contains("web_search") && !plain.contains("google_search"), "{plain}");
+        }
+    }
 
     #[test]
     fn parses_each_wire_format() {

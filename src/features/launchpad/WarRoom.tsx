@@ -4,6 +4,7 @@ import { launchpadApi, type BriefState, type PersonaReport, type Venture, type W
 import HowTo from "../../components/HowTo";
 import Term from "../../components/Term";
 import { useStore } from "../../store";
+import { RaiseRoom } from "./Growth";
 import { Busy, List, ProviderNotice, Section, StaleBanner, useJob } from "./common";
 import { PERSONAS, timeAgo } from "./lib";
 
@@ -177,6 +178,9 @@ export default function WarRoom({ venture }: { venture: Venture }) {
         </Section>
         </More>
       )}
+      <More label="Prepare for investors">
+        <RaiseRoom venture={venture} />
+      </More>
     </>
   );
 }

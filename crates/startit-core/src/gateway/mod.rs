@@ -83,6 +83,8 @@ pub struct ChatRequest {
     pub system: String,
     pub messages: Vec<Message>,
     pub max_tokens: u32,
+    /// Let the provider search the live web while answering (not every provider can).
+    pub web_search: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -429,6 +431,9 @@ where
     let key = key_for(key_id).map_err(|e| retry(e.to_string()))?;
     if key.is_none() && p.kind != Kind::OpenaiCompatible {
         return Err(retry("no API key saved; add one on the Keys page".into()));
+    }
+    if req.web_search && !adapters::can_search(p) {
+        return Err(retry("this provider or model cannot search the web".into()));
     }
     let request = adapters::request(client, p, key.as_deref(), req);
     let response = tokio::time::timeout(IDLE_TIMEOUT, request.send())

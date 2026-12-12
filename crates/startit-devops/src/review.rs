@@ -108,6 +108,7 @@ fn request(scope: Scope, diff: &PreparedDiff) -> ChatRequest {
         system: SYSTEM.into(),
         messages: vec![Message { role: "user".into(), content: format!("Review {}.{note}\n<diff>\n{body}\n</diff>", scope.describe()) }],
         max_tokens: 4096,
+        web_search: false,
     }
 }
 

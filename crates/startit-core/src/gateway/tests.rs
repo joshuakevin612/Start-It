@@ -52,6 +52,7 @@ async fn run_with(
         system: "s".into(),
         messages: vec![Message { role: "user".into(), content: "hi".into() }],
         max_tokens: 10,
+        web_search: false,
     };
     let result = chat(&db, list, keys, &req, &CancellationToken::new(), &|e| {
         events.lock().unwrap().push(e)

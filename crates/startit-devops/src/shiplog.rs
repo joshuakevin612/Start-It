@@ -184,6 +184,7 @@ pub async fn generate(db: &Db, workspace_id: &str, root: &Path, hashes: &[String
         system: SYSTEM.into(),
         messages: vec![Message { role: "user".into(), content: format!("Write the post for these commits.\n<commits>\n{data}</commits>") }],
         max_tokens: 1024,
+        web_search: false,
     };
     let outcome = gateway::complete(db, &req, cancel).await?;
     let body = gatekeeper::redact(outcome.text.trim().trim_matches('`').trim());

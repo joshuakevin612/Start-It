@@ -106,15 +106,15 @@ await new Promise((r) => setTimeout(r, 1500));
 const focus = () => page(`window.dispatchEvent(new Event("focus"))`);
 
 await until(`!!document.querySelector(".start [data-step]")`, "Home");
-check(await page(`document.querySelectorAll(".start [data-step]").length === 5 && !document.querySelector(".mode-switch")`), "a first launch shows the five-step path and no coding tools");
+check(await page(`document.querySelectorAll(".start [data-step]").length === 5 && !document.querySelector(".rail-switch")`), "a first launch shows the five-step path and no coding tools");
 check(await page(`document.querySelector('.start [data-step="page"]').dataset.done !== "true"`), "Home does not claim a page was published");
 
 // This script tests the coding half, so turn it on.
 await page(`localStorage.setItem("startit.codeMode", "1")`);
 await send("Page.reload");
 await new Promise((r) => setTimeout(r, 1500));
-await until(`!!document.querySelector(".mode-switch")`, "coding tools");
-await click(".mode-switch button", "Code");
+await until(`!!document.querySelector(".rail-switch input")`, "coding tools");
+await click(".rail-switch input", "");
 await click(".rail button", "Files");
 await until(sees("hello.ts"), "file tree");
 check(await page(`!!document.querySelector('aside [data-howto="files"]')`), "Files page shows its help box");
@@ -152,6 +152,7 @@ await focus();
 await until(sees("from-terminal.txt"), "git status");
 check(await page(`!!document.querySelector('aside [data-howto="git"]')`), "Git page shows its help box");
 for (const file of ["hello.ts", "from-terminal.txt"]) {
+  await until(`document.querySelector('[aria-label="Include in the next version: ${file}"]')?.disabled === false`, `plus button for ${file}`);
   await page(`document.querySelector('[aria-label="Include in the next version: ${file}"]').click()`);
   await until(`!!document.querySelector('[aria-label="Remove from the next version: ${file}"]')`, `stage ${file}`);
 }

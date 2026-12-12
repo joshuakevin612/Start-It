@@ -315,6 +315,7 @@ pub async fn chat_send(
         system: system_prompt(&root, context.as_ref()),
         messages,
         max_tokens: 8192,
+        web_search: false,
     };
 
     let cancel = CancellationToken::new();

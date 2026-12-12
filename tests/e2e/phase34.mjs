@@ -154,7 +154,10 @@ const ipcError = (command, args) =>
   page(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args ?? {})}).then(() => "", (e) => String(e))`);
 
 const rail = (label) => click(".rail button", label);
-const mode = (label) => click(".mode-switch button", label);
+const mode = async (label) => {
+  await until(`!!document.querySelector(".rail-switch input")`, "coding tools");
+  await page(`((box) => { if (box.checked !== ${label === "Code"}) box.click(); })(document.querySelector(".rail-switch input"))`);
+};
 const confirmDialog = async () => {
   await until(`!!document.querySelector(".dialog")`, "dialog");
   await click(".dialog button.primary", "");
@@ -331,11 +334,11 @@ await page(`localStorage.removeItem("startit.codeMode")`);
 await send("Page.reload");
 await sleep(1500);
 await until(sees("Find out if anyone wants your idea"), "app");
-check(await page(`!document.querySelector(".mode-switch") && !document.querySelector("footer").innerText.includes("Terminal") && document.querySelectorAll(".path-rail button[data-mark]").length === 5`), "Simple view: five steps in the menu and no coding tools");
+check(await page(`!document.querySelector(".rail-switch") && !document.querySelector("footer").innerText.includes("Terminal") && document.querySelectorAll(".path-rail button[data-mark]").length === 5`), "Simple view: five steps in the menu and no coding tools");
 await page(`(window.__openAll = () => { window.__more = new MutationObserver(() => document.querySelectorAll("details.more:not([open])").forEach((d) => (d.open = true))); window.__more.observe(document.body, { subtree: true, childList: true }); })()`);
 await rail("Settings");
-await click(".page label.check-line", "I write code");
-await until(`!!document.querySelector(".mode-switch")`, "coding tools");
+await click(".page label.switch-line", "Developer mode");
+await until(`!!document.querySelector(".rail-switch")`, "coding tools");
 await mode("Code");
 await rail("Files");
 await until(`!!document.querySelector(".row-main")`, "workspace tree");

@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Phases 1–4 are built (Foundation, Agent IDE, Developer operations, Launchpad core). Open gaps and untested parts are listed in `PROJECT_CONTEXT.md` §0. Phase 5 has started (CRM on the Leads page, Testimonials); still to do: Prospector, Signal, social publishing, Raise Room, analytics, team.
+Phases 1–4 are built (Foundation, Agent IDE, Developer operations, Launchpad core). Open gaps and untested parts are listed in `PROJECT_CONTEXT.md` §0. Phase 5 is mostly built (CRM, Testimonials, Prospector, Signal drafts, Raise Room, analytics) with the basics of Nightshift (agenda, Event Radar, Comment Scout). Not built: Gmail sending and tracking, calendar, team roles, Phase 7. See `PROJECT_CONTEXT.md` §0.
 
 ## Commands
 
@@ -47,7 +47,7 @@ node tests/e2e/phase34.mjs
 - `crates/startit-cli`: the program agents and git hooks run. Logic is in `startit-core::cli`; it opens the same SQLite file as the app.
 - Phase 2 core modules: `bays`, `squad` (tasks and verification), `relay`, `claims`, `approvals`, `schedule`, `gatekeeper`, `hooks`.
 - `crates/startit-devops` (Phase 3): `kanban`, `dashboard`, `testing`, `review`, `vercel` (REST client, also used by Launchpad), `shiplog`, `linkedin`. IPC in `src-tauri/src/devops.rs`.
-- `crates/startit-launchpad` (Phase 4): `venture` (versioned founder brief + staleness), `spark`, `war_room`, `cofounder`, `moodboard`, `landing` + `render` (static site + `api/lead.js`), `blob`, `leads`, `crm`, `testimonials` (Phase 5). IPC in `src-tauri/src/launchpad.rs`.
+- `crates/startit-launchpad` (Phase 4): `venture` (versioned founder brief + staleness), `spark`, `war_room`, `cofounder`, `moodboard`, `landing` + `render` (static site + `api/lead.js`), `blob`, `leads`, `crm`, `testimonials`, `prospector`, `growth` (Raise Room, Signal, Nightshift, analytics) (Phase 5-6). IPC in `src-tauri/src/launchpad.rs`.
 - Each area registers its own Tauri state in `setup()` and its part of the emergency stop in `stop_all()`.
 - `src`: React UI. The IPC layer (`ipc.ts`, `ipc/devops.ts`, `ipc/launchpad.ts`) is the only place that calls the backend; `store.ts` (zustand) holds editor state. Pages live in `src/features/devops` and `src/features/launchpad`; the rail switches between Forge and Launchpad.
 - Model features use `gateway::complete` + `gateway::extract_json` and validate replies with serde before saving anything.

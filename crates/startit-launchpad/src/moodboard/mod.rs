@@ -197,6 +197,7 @@ async fn design_notes(db: &Db, tokens: &Tokens, sources: &[Source], cancel: &Can
         system: NOTES_SYSTEM.into(),
         messages: vec![Message { role: "user".into(), content: user }],
         max_tokens: 700,
+        web_search: false,
     };
     Ok(clean(&gateway::complete(db, &request, cancel).await?.text, 3000))
 }
