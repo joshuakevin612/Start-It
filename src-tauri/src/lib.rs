@@ -50,6 +50,7 @@ pub fn run() {
             commands::fs_read,
             commands::fs_write,
             commands::fs_create_dir,
+            commands::fs_rename,
             commands::fs_delete,
             commands::fs_search,
             commands::git_status,

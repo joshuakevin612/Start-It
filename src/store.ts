@@ -32,6 +32,21 @@ type Dialog = {
 
 export const isDirty = (t: Tab) => t.kind === "file" && t.content !== t.saved;
 
+/** Tabs after `from` became `to`. Comparisons of the old name are closed. */
+export function renameTabs(tabs: Tab[], active: string | null, from: string, to: string) {
+  const moved = (p: string) => p === from || p.startsWith(`${from}/`);
+  const next = tabs.flatMap((t): Tab[] => {
+    if (!moved(t.path)) return [t];
+    if (t.kind !== "file") return [];
+    const path = to + t.path.slice(from.length);
+    const key = `file:${path}`;
+    if (t.key === active) active = key;
+    return [{ ...t, path, key }];
+  });
+  if (!next.some((t) => t.key === active)) active = next.at(-1)?.key ?? null;
+  return { tabs: next, active };
+}
+
 type State = {
   workspace: Workspace | null;
   tabs: Tab[];
@@ -57,6 +72,8 @@ type State = {
   edit: (key: string, content: string) => void;
   save: (key: string) => Promise<void>;
   close: (key: string) => Promise<void>;
+  /** Renames on disk and moves open tabs along, keeping unsaved typing. */
+  rename: (path: string, name: string) => Promise<void>;
   activate: (key: string) => void;
   refresh: () => Promise<void>;
 };
@@ -246,6 +263,20 @@ export const useStore = create<State>((set, get) => {
         if (go === null) return;
       }
       drop(key);
+    },
+
+    rename: async (path, name) => {
+      const { workspace } = get();
+      if (!workspace) return;
+      try {
+        await Promise.all(saving.values()); // a save still running would recreate the old name
+        const to = await api.rename(workspace.id, path, name);
+        if (get().workspace?.id !== workspace.id) return;
+        set((s) => renameTabs(s.tabs, s.active, path, to));
+        await get().refresh();
+      } catch (e) {
+        get().fail(e);
+      }
     },
 
     activate: (key) => set({ active: key }),

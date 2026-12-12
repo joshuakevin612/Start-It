@@ -67,6 +67,12 @@ pub fn fs_create_dir(app: S, workspace_id: String, path: String) -> Result<()> {
 }
 
 #[tauri::command(async)]
+pub fn fs_rename(app: S, workspace_id: String, path: String, name: String) -> Result<String> {
+    let root = root(&app, &workspace_id)?;
+    change(&app, Action::WriteFile, "file.rename", &format!("{path} -> {name}"), || fsops::rename(&root, &path, &name))
+}
+
+#[tauri::command(async)]
 pub fn fs_delete(app: S, workspace_id: String, path: String) -> Result<()> {
     let root = root(&app, &workspace_id)?;
     change(&app, Action::DeleteFile, "file.recycle", &path, || fsops::delete(&root, &path))

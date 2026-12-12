@@ -133,6 +133,17 @@ for (const type of ["keyDown", "keyUp"])
 await until(`!document.querySelector(".tab.active").textContent.includes("●")`, "save");
 check(readFileSync(join(repo, "hello.ts"), "utf8").startsWith("// typed by e2e"), "Ctrl+S writes to disk");
 
+writeFileSync(join(repo, "old-name.txt"), "keep me");
+await click(".panel-header button", "↻");
+await until(`!!document.querySelector('[aria-label="Rename old-name.txt"]')`, "rename button");
+await page(`document.querySelector('[aria-label="Rename old-name.txt"]').click()`);
+await until(`!!document.querySelector(".dialog input")`, "rename dialog");
+await page(`document.querySelector(".dialog input").focus()`);
+await send("Input.insertText", { text: "new-name.txt" });
+await click(".dialog button", "Rename");
+await until(`!!document.querySelector('[aria-label="Rename new-name.txt"]')`, "renamed file in the list");
+check(!existsSync(join(repo, "old-name.txt")) && readFileSync(join(repo, "new-name.txt"), "utf8") === "keep me", "rename moves the file on disk");
+
 await click(".tab-add", "New terminal");
 await until(`!!document.querySelector(".xterm-rows")`, "terminal");
 await new Promise((r) => setTimeout(r, 4000));

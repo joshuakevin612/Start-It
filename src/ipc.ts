@@ -97,6 +97,7 @@ export const api = {
   write: (workspaceId: string, path: string, content: string, expected: string | null) =>
     invoke<string>("fs_write", { workspaceId, path, content, expected }),
   createDir: (workspaceId: string, path: string) => invoke<void>("fs_create_dir", { workspaceId, path }),
+  rename: (workspaceId: string, path: string, name: string) => invoke<string>("fs_rename", { workspaceId, path, name }),
   remove: (workspaceId: string, path: string) => invoke<void>("fs_delete", { workspaceId, path }),
   search: (workspaceId: string, query: string) => invoke<Hit[]>("fs_search", { workspaceId, query }),
 

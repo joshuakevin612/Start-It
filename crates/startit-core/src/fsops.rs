@@ -103,6 +103,31 @@ pub fn create_dir(root: &Path, rel: &str) -> Result<()> {
     Ok(std::fs::create_dir_all(path)?)
 }
 
+/// Gives a file or folder a new name in the same folder. Never replaces something else.
+/// Returns the new workspace-relative path.
+pub fn rename(root: &Path, rel: &str, new_name: &str) -> Result<String> {
+    if new_name.is_empty() || new_name == "." || new_name.contains(['/', '\\']) {
+        return Err(Error::Invalid("type just the new name, without any folders".into()));
+    }
+    let (dir, old_name) = rel.rsplit_once('/').unwrap_or(("", rel));
+    let new_rel = join_rel(dir, new_name);
+    resolve_for_change(root, rel)?;
+    resolve_for_change(root, &new_rel)?;
+    // Join the typed names onto the folder: resolving the whole path would follow a link,
+    // and would give an existing name its old capital letters back.
+    let parent = resolve(root, dir)?;
+    let (from, to) = (parent.join(old_name), parent.join(new_name));
+    from.symlink_metadata()?;
+    // On Windows "a.txt" and "A.txt" are one file, so changing only capitals is allowed.
+    let same = old_name.to_lowercase() == new_name.to_lowercase()
+        && dunce::canonicalize(&from).ok() == dunce::canonicalize(&to).ok();
+    if to.symlink_metadata().is_ok() && !same {
+        return Err(Error::Invalid(format!("{new_rel} already exists")));
+    }
+    std::fs::rename(from, to)?;
+    Ok(new_rel)
+}
+
 /// Moves to the Recycle Bin, so deletion is recoverable.
 pub fn delete(root: &Path, rel: &str) -> Result<()> {
     let path = resolve_for_change(root, rel)?;
@@ -166,6 +191,24 @@ mod tests {
         assert!(write(root, "a/b.txt", "three", Some(&h2)).is_err());
         assert_eq!(read(root, "a/b.txt").unwrap().content, "someone else");
         assert_eq!(list(root, "a").unwrap().len(), 1, "no temp files left");
+    }
+
+    #[test]
+    fn rename_keeps_the_folder_and_never_replaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, "a/one.txt", "1", None).unwrap();
+        write(root, "a/two.txt", "2", None).unwrap();
+        assert!(rename(root, "a/one.txt", "two.txt").is_err());
+        for bad in ["", ".", "..", "x/y.txt", "x\\y.txt", "nul", ".git"] {
+            assert!(rename(root, "a/one.txt", bad).is_err(), "{bad:?}");
+        }
+        assert_eq!(rename(root, "a/one.txt", "One.txt").unwrap(), "a/One.txt");
+        assert!(list(root, "a").unwrap().iter().any(|e| e.name == "One.txt"));
+        assert_eq!(rename(root, "a", "b").unwrap(), "b");
+        assert_eq!(read(root, "b/two.txt").unwrap().content, "2");
+        assert!(rename(root, "missing", "c").is_err());
+        assert!(rename(root, "", "c").is_err());
     }
 
     #[test]

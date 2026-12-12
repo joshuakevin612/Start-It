@@ -27,7 +27,12 @@ function Folder({ path, depth }: { path: string; depth: number }) {
 
 function Node({ entry, depth }: { entry: Entry; depth: number }) {
   const [open, setOpen] = useState(false);
-  const { openFile, workspace, ask, fail, refresh, close, tabs, active } = useStore();
+  const { openFile, workspace, ask, fail, refresh, close, tabs, active, rename } = useStore();
+
+  async function renameEntry() {
+    const name = await ask(`New name for "${entry.path}". Type the name only, including its ending, like notes.txt. It stays in the same folder.`, { input: true, confirmLabel: "Rename" });
+    if (name?.trim() && name.trim() !== entry.name) await rename(entry.path, name.trim());
+  }
 
   async function remove() {
     const ok = await ask(`Move "${entry.path}" to the Recycle Bin? You can get it back from the Recycle Bin on your desktop.`, { confirmLabel: "Move to Recycle Bin" });
@@ -53,6 +58,9 @@ function Node({ entry, depth }: { entry: Entry; depth: number }) {
         >
           <span className="twisty">{entry.is_dir ? (open ? "▾" : "▸") : ""}</span>
           {entry.name}
+        </button>
+        <button className="row-action" title="Rename" aria-label={`Rename ${entry.name}`} onClick={() => void renameEntry()}>
+          ✎
         </button>
         <button className="row-action" title="Move to the Recycle Bin" aria-label={`Delete ${entry.name}`} onClick={() => void remove()}>
           ×
@@ -114,7 +122,7 @@ export default function Explorer() {
         <HowTo
           id="files"
           what="Your project's files, shown as a list of folders. Click a file to open it in the editor."
-          steps={["Click a folder to open it, then click a file to edit it.", "Press Ctrl+S to save your changes. A dot next to the file name means it has unsaved changes.", "Use “New file” or “New folder” above to add something. The × next to a name moves it to the Recycle Bin."]}
+          steps={["Click a folder to open it, then click a file to edit it.", "Press Ctrl+S to save your changes. A dot next to the file name means it has unsaved changes.", "Use “New file” or “New folder” above to add something. The pencil next to a name renames it, and the × moves it to the Recycle Bin."]}
         />
         <Folder key={workspace.id} path="" depth={0} />
       </div>
