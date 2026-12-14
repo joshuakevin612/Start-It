@@ -6,3 +6,6 @@ src-tauri/gen/
 .env
 .env.*
 src-tauri/binaries/
+
+# Local notes, not published
+PROJECT_CONTEXT.md

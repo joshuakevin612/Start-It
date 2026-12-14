@@ -81,4 +81,4 @@ node tests/e2e/smoke.mjs
 - `src-tauri/`: Tauri app. `commands.rs` holds the IPC commands; `lib.rs` and `main.rs` set up the app.
 - `crates/startit-core/src/`: platform services with no Tauri types: `db.rs`, `audit.rs`, `gate.rs`, `fsops.rs`, `paths.rs`, `git.rs`, `pty.rs`, `secrets.rs`, `gateway/`.
 - `tests/e2e/`: `smoke.mjs` and the end-to-end Tauri config.
-- `PROJECT_CONTEXT.md`: product spec and phase plan. `CLAUDE.md`: guidance for AI coding sessions.
+- `CLAUDE.md`: guidance for AI coding sessions.

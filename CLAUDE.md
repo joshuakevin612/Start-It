@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-**Full context:** read `PROJECT_CONTEXT.md` in this folder first. It has the complete feature spec, decisions, architecture, rules and phase plan. This file is the short version.
+**Full context:** read `PROJECT_CONTEXT.md` in this folder first, if present (local only, not in git). It has the complete feature spec, decisions, architecture, rules and phase plan. This file is the short version.
 
 ## Status
 
