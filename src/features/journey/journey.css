@@ -28,3 +28,6 @@ button.big { font-size: 15px; padding: 10px 18px; }
 .rail.path-rail button.sub.active { color: var(--text); }
 .rail-label { margin: 12px 8px 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .rail-space { flex: 1; }
+
+.waiting ul { list-style: none; padding: 0; }
+.waiting li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.4rem 0; }

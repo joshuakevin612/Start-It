@@ -145,6 +145,7 @@ export type Lead = {
   external_id: string | null;
   stage: LeadStage;
   tags: string;
+  follow_up: number | null;
 };
 export type LeadStage = "new" | "contacted" | "interested" | "customer" | "not_interested";
 export type LeadEvent = { id: number; at: number; kind: "added" | "stage" | "note" | "draft" | "sent"; text: string };
@@ -191,7 +192,7 @@ export type GrowthItem = {
   source_check: "confirmed" | "partial" | "unconfirmed" | null;
   created_at: number;
 };
-export type Analytics = {
+export type Analytics = { moves: [string, number][];
   people: number;
   by_stage: [string, number][];
   per_week: [number, number][];
@@ -211,6 +212,7 @@ export const launchpadApi = {
   growthStatus: (id: number, status: GrowthItem["status"]) => invoke<void>("growth_set_status", { id, status }),
   growthEdit: (id: number, title: string, body: string) => invoke<void>("growth_edit", { id, title, body }),
   growthDelete: (id: number) => invoke<void>("growth_delete", { id }),
+  waiting: (ventureId: string) => invoke<{ text: string; view: string }[]>("growth_waiting", { ventureId }),
   agenda: (ventureId: string) => invoke<string[]>("growth_agenda", { ventureId }),
   analytics: (ventureId: string) => invoke<Analytics>("growth_analytics", { ventureId }),
   icp: (ventureId: string) => invoke<Icp | null>("prospector_icp", { ventureId }),
@@ -230,6 +232,7 @@ export const launchpadApi = {
   addLead: (ventureId: string, email: string, name: string, note: string) => invoke<number>("crm_add", { ventureId, email, name, note }),
   setLeadStage: (leadId: number, stage: LeadStage) => invoke<void>("crm_set_stage", { leadId, stage }),
   setLeadTags: (leadId: number, tags: string) => invoke<void>("crm_set_tags", { leadId, tags }),
+  setLeadFollowUp: (leadId: number, at: number | null) => invoke<void>("crm_set_follow_up", { leadId, at }),
   addLeadNote: (leadId: number, note: string) => invoke<void>("crm_add_note", { leadId, note }),
   leadEvents: (leadId: number) => invoke<LeadEvent[]>("crm_events", { leadId }),
   deleteLead: (leadId: number) => invoke<void>("crm_delete", { leadId }),

@@ -19,6 +19,7 @@ pub struct Lead {
     pub external_id: Option<String>,
     pub stage: String,
     pub tags: String,
+    pub follow_up: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -229,7 +230,7 @@ pub async fn sync_stores(db: &Db, venture_id: &str, clients: &[&BlobClient], del
 pub fn list(db: &Db, venture_id: &str) -> Result<Vec<Lead>> {
     let conn = db.conn();
     let mut stmt = conn.prepare(
-        "SELECT id,venture_id,source,email,name,message,captured_at,external_id,stage,tags FROM leads
+        "SELECT id,venture_id,source,email,name,message,captured_at,external_id,stage,tags,follow_up FROM leads
          WHERE venture_id=?1 ORDER BY captured_at DESC, id DESC",
     )?;
     let rows = stmt.query_map([venture_id], |r| {
@@ -244,6 +245,7 @@ pub fn list(db: &Db, venture_id: &str) -> Result<Vec<Lead>> {
             external_id: r.get(7)?,
             stage: r.get(8)?,
             tags: r.get(9)?,
+            follow_up: r.get(10)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)

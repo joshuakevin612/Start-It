@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import Fold from "../../components/Fold";
 import HowTo from "../../components/HowTo";
 import More from "../../components/More";
-import { launchpadApi, type Analytics as Stats, type GrowthItem, type Venture } from "../../ipc/launchpad";
+import { launchpadApi, type Analytics as Stats, type GrowthItem, type LeadStage, type Venture } from "../../ipc/launchpad";
 import { useStore } from "../../store";
 import { Busy, useJob } from "./common";
+import { stageLabel } from "./lib";
 
 type Kinds = { id: string; label: string }[];
 const RAISE: Kinds = [
@@ -199,6 +200,9 @@ export function Analytics({ venture }: { venture: Venture }) {
       <p>
         <b>{s.people}</b> people ({s.from_page} from your page, {s.added_by_hand} added by you). <b>{s.testimonials_approved}</b> approved testimonials. <b>{s.companies_found}</b> companies found ({s.companies_confirmed} with a confirmed source). Drafts waiting: <b>{s.drafts}</b>; done: <b>{s.done}</b>.
       </p>
+      {s.moves.length > 0 && (
+        <p>In the last 30 days: {s.moves.map(([stage, n]) => `${n} moved to “${stageLabel(stage as LeadStage)}”`).join(", ")}.</p>
+      )}
       <table>
         <thead><tr><th>Stage</th><th>People</th></tr></thead>
         <tbody>{s.by_stage.map(([st, n]) => <tr key={st}><td>{st.replace("_", " ")}</td><td>{n}</td></tr>)}</tbody>

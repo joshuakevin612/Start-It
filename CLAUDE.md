@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Phases 1–4 are built (Foundation, Agent IDE, Developer operations, Launchpad core). Open gaps and untested parts are listed in `PROJECT_CONTEXT.md` §0. Phase 5 is mostly built (CRM, Testimonials, Prospector, Signal drafts, Raise Room, analytics) with the basics of Nightshift (agenda, Event Radar, Comment Scout). Not built: Gmail sending and tracking, calendar, team roles, Phase 7. See `PROJECT_CONTEXT.md` §0.
+Phases 1–4 are built (Foundation, Agent IDE, Developer operations, Launchpad core). Open gaps and untested parts are listed in `PROJECT_CONTEXT.md` §0. Phase 5 is mostly built (CRM, Testimonials, Prospector, Signal drafts, Raise Room, analytics) with the basics of Nightshift (agenda, Event Radar, Comment Scout). Gmail sending is built but only tested against a local test server, not real Gmail. Not built: email open/click tracking, calendar, team roles, Phase 7. See `PROJECT_CONTEXT.md` §0.
 
 ## Commands
 

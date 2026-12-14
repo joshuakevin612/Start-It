@@ -4,7 +4,7 @@ import { keysApi } from "../../ipc/keys";
 import { goTo } from "../../nav";
 import { useStore } from "../../store";
 import { Busy, ProviderNotice, Section, useJob } from "./common";
-import { REPLY_LABELS, STAGES, stageLabel } from "./lib";
+import { dateMs, dateValue, REPLY_LABELS, STAGES, stageLabel } from "./lib";
 
 const KINDS: Record<LeadEvent["kind"], string> = { added: "Added", stage: "Stage changed", note: "Note", draft: "Email draft", sent: "Email sent" };
 
@@ -92,6 +92,10 @@ export default function LeadPanel({ lead, reload, close }: { lead: Lead; reload:
           <input value={tags} onChange={(e) => setTags(e.target.value)} />
         </label>
         <button onClick={() => void change(() => launchpadApi.setLeadTags(lead.id, tags))}>Save tags</button>
+        <label>
+          <span>Remind me to follow up on</span>
+          <input type="date" value={dateValue(lead.follow_up)} onChange={(e) => void change(() => launchpadApi.setLeadFollowUp(lead.id, dateMs(e.target.value)))} />
+        </label>
         <label>
           <span>Note</span>
           <input value={note} onChange={(e) => setNote(e.target.value)} />

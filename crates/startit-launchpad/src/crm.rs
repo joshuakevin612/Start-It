@@ -110,6 +110,15 @@ pub fn add_note(db: &Db, lead_id: i64, note: &str) -> Result<()> {
     event(db, lead_id, "note", &note)
 }
 
+/// The day the owner wants to be reminded about this person; `None` removes the reminder.
+pub fn set_follow_up(db: &Db, lead_id: i64, at: Option<i64>) -> Result<()> {
+    if one(db, lead_id)?.follow_up == at {
+        return Ok(());
+    }
+    db.conn().execute("UPDATE leads SET follow_up=?1 WHERE id=?2", params![at, lead_id])?;
+    event(db, lead_id, "note", if at.is_some() { "Reminder set" } else { "Reminder removed" })
+}
+
 /// Newest first.
 pub fn events(db: &Db, lead_id: i64) -> Result<Vec<LeadEvent>> {
     let conn = db.conn();

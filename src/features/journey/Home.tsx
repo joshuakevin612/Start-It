@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { launchpadApi } from "../../ipc/launchpad";
 import { useLaunchpad, useSelected } from "../launchpad/state";
 import { currentStep, journey } from "../../lib/journey";
 import { goTo } from "../../nav";
@@ -12,6 +14,12 @@ export default function Home() {
   const needsKey = facts.hasKey === false;
   const idea = useSelected();
   const several = useLaunchpad((s) => s.ventures.length > 1);
+  const [waiting, setWaiting] = useState<{ text: string; view: string }[]>([]);
+  const id = idea?.id;
+  useEffect(() => {
+    setWaiting([]);
+    if (id) void launchpadApi.waiting(id).then(setWaiting, () => {});
+  }, [id]);
 
   return (
     <div className="page start">
@@ -69,6 +77,19 @@ export default function Home() {
         </section>
       ) : (
         <p className="hint">Checking where you are… If this stays, open the first step below.</p>
+      )}
+
+      {waiting.length > 0 && (
+        <section className="waiting">
+          <h2>Waiting for you</h2>
+          <ul>
+            {waiting.map((w) => (
+              <li key={w.text}>
+                <span>{w.text}</span> <button onClick={() => goTo(w.view)}>Open</button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <h2>Your five steps</h2>

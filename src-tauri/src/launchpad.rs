@@ -382,6 +382,11 @@ pub fn crm_set_tags(app: S, lead_id: i64, tags: String) -> Result<()> {
 }
 
 #[tauri::command(async)]
+pub fn crm_set_follow_up(app: S, lead_id: i64, at: Option<i64>) -> Result<()> {
+    log(&app, "crm.set_follow_up", &lead_id.to_string(), crm::set_follow_up(&app.db, lead_id, at))
+}
+
+#[tauri::command(async)]
 pub fn crm_add_note(app: S, lead_id: i64, note: String) -> Result<()> {
     log(&app, "crm.add_note", &lead_id.to_string(), crm::add_note(&app.db, lead_id, &note))
 }
@@ -498,6 +503,11 @@ pub fn growth_delete(app: S, id: i64) -> Result<()> {
 #[tauri::command(async)]
 pub fn growth_agenda(app: S, venture_id: String) -> Result<Vec<String>> {
     growth::agenda(&app.db, &venture_id)
+}
+
+#[tauri::command(async)]
+pub fn growth_waiting(app: S, venture_id: String) -> Result<Vec<growth::Waiting>> {
+    growth::waiting(&app.db, &venture_id)
 }
 
 #[tauri::command(async)]

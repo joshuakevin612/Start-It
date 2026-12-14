@@ -97,3 +97,13 @@ export const STAGES = ["new", "contacted", "interested", "customer", "not_intere
 const STAGE_LABELS: Record<(typeof STAGES)[number], string> = { new: "New", contacted: "Contacted", interested: "Interested", customer: "Customer", not_interested: "Not interested" };
 export const stageLabel = (stage: (typeof STAGES)[number]) => STAGE_LABELS[stage] ?? stage;
 export const REPLY_LABELS = { interested: "interested", question: "a question", not_interested: "not interested", none: "no reply" } as const;
+
+/** A date field's value (local day) to the start of that day in ms; empty means no date. */
+export const dateMs = (value: string): number | null => (value ? new Date(`${value}T00:00:00`).getTime() : null);
+
+export function dateValue(ms: number | null): string {
+  if (ms === null) return "";
+  const d = new Date(ms);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}

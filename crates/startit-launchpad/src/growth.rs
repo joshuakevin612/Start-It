@@ -294,21 +294,61 @@ pub fn agenda(db: &Db, venture_id: &str) -> Result<Vec<String>> {
     if !quiet.is_empty() {
         out.push(format!("{} contacted more than a week ago with no note since: {}. Follow up or record what they said.", quiet.len(), quiet.iter().take(3).map(|l| l.email.as_str()).collect::<Vec<_>>().join(", ")));
     }
-    let pending_t: i64 = db.conn().query_row("SELECT count(*) FROM testimonials WHERE venture_id=?1 AND status='pending'", [venture_id], |r| r.get(0))?;
-    if pending_t > 0 {
-        out.push(format!("{pending_t} testimonial(s) wait for your decision."));
-    }
-    let waiting: i64 = db.conn().query_row("SELECT count(*) FROM growth_items WHERE venture_id=?1 AND status='draft'", [venture_id], |r| r.get(0))?;
-    if waiting > 0 {
-        out.push(format!("{waiting} draft(s) wait for you to approve, edit or reject them."));
-    }
-    let new_prospects: i64 = db.conn().query_row("SELECT count(*) FROM prospects WHERE venture_id=?1 AND status='new'", [venture_id], |r| r.get(0))?;
-    if new_prospects > 0 {
-        out.push(format!("{new_prospects} company/companies found by Prospector have not been looked at."));
-    }
+    out.extend(waiting(db, venture_id)?.into_iter().map(|w| w.text));
     if out.is_empty() {
         out.push(format!("Nothing is waiting on you for \"{}\". Share your page with a few more people who have the problem.", v.name));
     }
+    Ok(out)
+}
+
+// ---------- waiting for the owner ----------
+
+/// Something only the owner can decide or do, and the page where they do it.
+#[derive(Debug, Serialize)]
+pub struct Waiting {
+    pub text: String,
+    pub view: &'static str,
+}
+
+pub fn waiting(db: &Db, venture_id: &str) -> Result<Vec<Waiting>> {
+    venture::get(db, venture_id)?;
+    let mut out = Vec::new();
+    let mut add = |n: usize, one: &str, many: &str, view: &'static str| {
+        if n > 0 {
+            out.push(Waiting { text: if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }, view });
+        }
+    };
+    let now = now_ms();
+    let due = leads::list(db, venture_id)?
+        .iter()
+        .filter(|l| l.stage != "not_interested" && l.follow_up.is_some_and(|t| t <= now))
+        .count();
+    add(due, "person to follow up with today", "people to follow up with today", "leads");
+    let count = |sql: &str| -> Result<usize> { Ok(db.conn().query_row(sql, [venture_id], |r| r.get::<_, i64>(0))? as usize) };
+    add(
+        count("SELECT count(*) FROM testimonials WHERE venture_id=?1 AND status='pending'")?,
+        "testimonial waits for your decision",
+        "testimonials wait for your decision",
+        "testimonials",
+    );
+    add(
+        count("SELECT count(*) FROM growth_items WHERE venture_id=?1 AND status='draft' AND kind NOT LIKE 'raise%'")?,
+        "draft to read and approve",
+        "drafts to read and approve",
+        "share",
+    );
+    add(
+        count("SELECT count(*) FROM growth_items WHERE venture_id=?1 AND status='draft' AND kind LIKE 'raise%'")?,
+        "investor document to check",
+        "investor documents to check",
+        "warroom",
+    );
+    add(
+        count("SELECT count(*) FROM prospects WHERE venture_id=?1 AND status='new'")?,
+        "company found that you have not looked at",
+        "companies found that you have not looked at",
+        "leads",
+    );
     Ok(out)
 }
 
@@ -327,6 +367,8 @@ pub struct Analytics {
     pub companies_confirmed: i64,
     pub drafts: i64,
     pub done: i64,
+    /// (stage, times someone was moved into it in the last 30 days).
+    pub moves: Vec<(String, i64)>,
 }
 
 pub fn analytics(db: &Db, venture_id: &str) -> Result<Analytics> {
@@ -341,7 +383,20 @@ pub fn analytics(db: &Db, venture_id: &str) -> Result<Analytics> {
         })
         .collect();
     let count = |sql: &str| -> Result<i64> { Ok(db.conn().query_row(sql, [venture_id], |r| r.get(0))?) };
+    let mut moves = Vec::new();
+    for stage in crm::STAGES {
+        let n: i64 = db.conn().query_row(
+            "SELECT count(*) FROM lead_events e JOIN leads l ON l.id=e.lead_id
+             WHERE l.venture_id=?1 AND e.kind='stage' AND e.at>?2 AND e.text LIKE ?3",
+            rusqlite::params![venture_id, now - 30 * 24 * 3600 * 1000, format!("% to {}", stage.replace('_', " "))],
+            |r| r.get(0),
+        )?;
+        if n > 0 {
+            moves.push((stage.to_string(), n));
+        }
+    }
     Ok(Analytics {
+        moves,
         people: all.len() as i64,
         by_stage: crm::pipeline(db, venture_id)?,
         per_week,
@@ -433,6 +488,12 @@ mod tests {
         assert_eq!(stats.per_week.len(), 8);
         assert_eq!(stats.per_week.iter().map(|w| w.1).sum::<i64>(), 1);
         assert_eq!(stats.by_stage.iter().find(|s| s.0 == "contacted").unwrap().1, 1);
+        assert_eq!(stats.moves, vec![("contacted".to_string(), 1)]);
+        assert!(!waiting(&db, &v).unwrap().iter().any(|w| w.text.contains("follow up")));
+        crm::set_follow_up(&db, id, Some(now_ms() - 1)).unwrap();
+        assert!(waiting(&db, &v).unwrap().iter().any(|w| w.view == "leads" && w.text.contains("1 person to follow up")));
+        crm::set_follow_up(&db, id, None).unwrap();
+        assert!(waiting(&db, &v).unwrap().is_empty());
         venture::delete(&db, &v).unwrap();
         assert!(list(&db, &v, "").unwrap().is_empty());
     }

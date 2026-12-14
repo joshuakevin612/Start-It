@@ -812,6 +812,14 @@ await step("Leads", async () => {
   const kinds = query("SELECT kind FROM lead_events WHERE lead_id=? ORDER BY id", lead.id).map((e) => e.kind).join(",");
   check(kinds === "added,stage,draft", `Leads: history records added, stage and draft (${kinds})`);
   check(callsOf("lead_email")[0]?.user.includes("How much is it?"), "Leads: the model received their reply");
+  await setText(field(".lead-form", "Remind me"), "2020-01-02");
+  await untilTrue(() => query("SELECT follow_up FROM leads WHERE id=?", lead.id)[0].follow_up > 0, "reminder saved");
+  await rail("Home");
+  await until(all("Waiting for you", "1 person to follow up with today"), "waiting list");
+  check(true, "Home: a due follow-up shows under Waiting for you");
+  await rail("Talk to people");
+  await until(sees(lead.email), "back on people");
+  await click(".lp tr button", "Open");
   await click(".lp button", "Delete this person");
   await confirmDialog();
   await until(sees("Nobody here yet"), "lead deleted");
