@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import logo from "./assets/logo.png";
 import Starfield from "./Starfield";
 import Loader from "./Loader";
+import Jump from "./components/Jump";
 import Buddy from "./Buddy";
 import Where from "./Where";
 import { useEffect, useState, type FormEvent } from "react";
@@ -36,6 +37,20 @@ const FORGE_VIEWS: { id: View; label: string }[] = [
   ...DEVOPS_VIEWS,
 ];
 const START_VIEW: { id: View; label: string } = { id: "start", label: "Home" };
+/** Where Ctrl+K can take you, by the names on screen. */
+const PLACES = [
+  { id: "start", label: "Home" },
+  { id: "venture", label: "Describe your idea" },
+  { id: "warroom", label: "Test your idea" },
+  { id: "landing", label: "Put your page online" },
+  { id: "moodboard", label: "Choose a look" },
+  { id: "share", label: "Share your page" },
+  { id: "leads", label: "Talk to people" },
+  { id: "testimonials", label: "Kind words" },
+  { id: "cofounder", label: "Ask for advice" },
+  { id: "keys", label: "Keys and accounts" },
+  { id: "settings", label: "Settings" },
+];
 /** Plain explanations shown when you hover a button on the left bar. */
 const RAIL_HINTS: Record<string, string> = {
   start: "Where you are and what to do next",
@@ -220,6 +235,7 @@ export default function App() {
     <>
     <Starfield />
     <Loader />
+    <Jump places={codeMode ? [...PLACES, ...FORGE_VIEWS, { id: "audit", label: "Audit" }] : PLACES} />
     <div className="app">
       <div className="workbench">
         <nav className={mode === "forge" ? "rail code-rail path-rail" : "rail path-rail"}>
@@ -295,6 +311,7 @@ export default function App() {
           {notice}
         </span>
         <span className="actions">
+          <span className="hint" title="Press Ctrl and K to jump to any page">Ctrl+K to jump</span>
           {mode === "forge" && (
           <>
           <button onClick={() => setShowTerminal((v) => !v)} title="Show or hide the terminal, a text window for typing commands (Ctrl+`)">

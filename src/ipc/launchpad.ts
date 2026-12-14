@@ -147,7 +147,7 @@ export type Lead = {
   tags: string;
 };
 export type LeadStage = "new" | "contacted" | "interested" | "customer" | "not_interested";
-export type LeadEvent = { id: number; at: number; kind: "added" | "stage" | "note" | "draft"; text: string };
+export type LeadEvent = { id: number; at: number; kind: "added" | "stage" | "note" | "draft" | "sent"; text: string };
 export type LeadDraft = { reply_type: "interested" | "question" | "not_interested" | "none"; subject: string; body: string };
 
 export type Testimonial = {
@@ -234,6 +234,7 @@ export const launchpadApi = {
   leadEvents: (leadId: number) => invoke<LeadEvent[]>("crm_events", { leadId }),
   deleteLead: (leadId: number) => invoke<void>("crm_delete", { leadId }),
   draftLeadEmail: (leadId: number, reply: string, requestId: string) => invoke<LeadDraft>("crm_draft", { leadId, reply, requestId }),
+  sendLeadEmail: (leadId: number, subject: string, body: string) => invoke<void>("crm_send", { leadId, subject, body }),
   cancel: (requestId: string) => invoke<void>("launchpad_cancel", { requestId }),
 
   ventures: () => invoke<Venture[]>("venture_list"),

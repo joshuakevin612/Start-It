@@ -12,6 +12,7 @@ const HOSTS: &[&str] = &[
     "ai.google.dev",
     "ollama.com",
     "vercel.com",
+    "myaccount.google.com",
     "linkedin.com",
     "www.linkedin.com",
     "learn.microsoft.com",

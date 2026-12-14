@@ -100,7 +100,7 @@ export default function Shiplog({ workspaceId }: { workspaceId: string }) {
       )}
 
       <h2>Posts waiting</h2>
-      <p className="hint">Scheduled posts are published while StartIt is running, even in the tray. The Emergency stop button holds all scheduled posts.</p>
+      <p className="hint">Scheduled posts go out while StartIt is running.</p>
       {open.length === 0 && <p className="hint">No post is waiting. Tick some saved versions above and click “Write a post from…”.</p>}
       {open.map((p) => (
         <PostCard key={p.id} post={p} workspaceId={workspaceId} act={act} connected={data.linkedin_connected} ask={ask} />

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import Fold from "../../components/Fold";
 import HowTo from "../../components/HowTo";
 import Term from "../../components/Term";
 import KeysLink from "../KeysLink";
@@ -121,46 +122,25 @@ function Projects({ workspaceId, projects, linkedId, onLinked }: { workspaceId: 
     <>
       <h2>Projects</h2>
       {projects.length === 0 ? (
-        <p className="hint">Your Vercel account has no websites yet. Publish your landing page from the Landing page in Launchpad and it will appear here.</p>
+        <p className="hint">No websites yet. Publish your page and it appears here.</p>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Website</th>
-              <th><Term k="framework">Built with</Term></th>
-              <th>Public address</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {projects.map((p) => (
-              <tr key={p.id} className={p.id === selected ? "dv-selected" : undefined}>
-                <td>
-                  {p.name} {p.id === linkedId && <span className="dv-badge">linked to this project folder</span>}
-                </td>
-                <td>{p.framework ?? "–"}</td>
-                <td>
-                  {p.production_urls.length === 0 ? (
-                    <span className="hint">none yet</span>
-                  ) : (
-                    p.production_urls.map((u) => (
-                      <div key={u}>
-                        {u}{" "}
-                        <button className="link" onClick={() => void copy(u, say)}>
-                          Copy address
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </td>
-                <td className="actions">
-                  <button onClick={() => setSelected(p.id)}>Versions</button>
-                  {p.id !== linkedId && <button onClick={() => void link(p)}>Link to this project folder</button>}
-                </td>
-              </tr>
+        projects.map((p) => (
+          <Fold key={p.id} title={p.name} tag={p.id === linkedId ? <span className="dv-badge">this project</span> : undefined} className={p.id === selected ? "dv-selected" : ""}>
+            {p.production_urls.length === 0 && <p className="hint">No public address yet.</p>}
+            {p.production_urls.map((u) => (
+              <div key={u} className="dv-url">
+                {u}{" "}
+                <button className="link" onClick={() => void copy(u, say)}>
+                  Copy address
+                </button>
+              </div>
             ))}
-          </tbody>
-        </table>
+            <div className="dv-actions">
+              <button onClick={() => setSelected(p.id)}>Versions</button>
+              {p.id !== linkedId && <button onClick={() => void link(p)}>Link to this project folder</button>}
+            </div>
+          </Fold>
+        ))
       )}
       {project && <Deployments key={project.id} workspaceId={workspaceId} project={project} />}
     </>
@@ -209,44 +189,28 @@ function Deployments({ workspaceId, project }: { workspaceId: string; project: V
       ) : rows.length === 0 ? (
         <p className="hint">This website has never been published.</p>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Status</th>
-              <th>Kind</th>
-              <th>When</th>
-              <th>Address</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((d) => (
-              <tr key={d.id}>
-                <td className={tone(d.state)} title={d.state}>{STATE_LABEL[d.state] ?? d.state}</td>
-                <td>{d.target === "production" ? "Public site" : "Test copy"}</td>
-                <td title={d.created_at ? when(d.created_at) : ""}>{d.created_at ? ago(d.created_at) : "–"}</td>
-                <td>
-                  {d.url ? (
-                    <>
-                      {d.url}{" "}
-                      <button className="link" onClick={() => void copy(d.url!, say)}>
-                        Copy address
-                      </button>
-                    </>
-                  ) : (
-                    "–"
-                  )}
-                </td>
-                <td className="actions">
-                  <button onClick={() => void showLogs(d.id)}>Show build log</button>
-                  <button disabled={!FINAL(d.state)} onClick={() => void redeploy(d)}>
-                    Publish again
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        rows.map((d) => (
+          <Fold
+            key={d.id}
+            title={`${d.target === "production" ? "Public site" : "Test copy"}${d.created_at ? ", " + ago(d.created_at) : ""}`}
+            tag={<span className={tone(d.state)} title={d.created_at ? when(d.created_at) : d.state}>{STATE_LABEL[d.state] ?? d.state}</span>}
+          >
+            {d.url && (
+              <div className="dv-url">
+                {d.url}{" "}
+                <button className="link" onClick={() => void copy(d.url!, say)}>
+                  Copy address
+                </button>
+              </div>
+            )}
+            <div className="dv-actions">
+              <button onClick={() => void showLogs(d.id)}>Show build log</button>
+              <button disabled={!FINAL(d.state)} onClick={() => void redeploy(d)}>
+                Publish again
+              </button>
+            </div>
+          </Fold>
+        ))
       )}
       {building.length > 0 && <p className="hint" role="status">A version is being built. This list updates by itself every few seconds…</p>}
       {logs && (

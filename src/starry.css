@@ -527,3 +527,163 @@ main > .page > :nth-child(n + 7) { animation-delay: 0.38s; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
   .loader { display: none; }
 }
+
+/* ======== Colour roles and calmer surfaces (appended last; wins by order or by specificity) ======== */
+:root[data-theme="light"] {
+  --c-head: #5a2a82;
+  --c-primary: #ff8a3d; --c-primary-hover: #ff9d5c; --c-on-primary: #1a0d02; --c-primary-shadow: #0b1330;
+  --c-sec-bg: #ffffff; --c-sec-hover: #f3ead3; --c-sec-border: #3a4466; --c-sec-text: #0b1330;
+  --c-link: #1f5fbf;
+  --c-card: #fffdf8; --c-card-border: #c9b27c; --c-card-shadow: #e6d2a3;
+  --c-row: #f3f5ff; --c-row-border: #c3cbe8; --c-label: #4f5878;
+  --c-nav-bg: #cdf2fb; --c-nav-bar: #0a8aa6; --c-nav-text: #0b1330; --c-nav-hover: #f1e6c9;
+  --c-ok-bg: #e0f3e3; --c-warn: #8a5a00; --c-warn-bg: #fff1c7; --c-warn-border: #d9a400;
+  --c-progress: #3fd0ee; --c-progress-2: #5fe3b3;
+}
+:root[data-theme="dark"] {
+  --c-head: #ffd98a;
+  --c-primary: #ff9a52; --c-primary-hover: #ffae74; --c-on-primary: #1a0d02; --c-primary-shadow: #9c4a12;
+  --c-sec-bg: #16224f; --c-sec-hover: #1f2e68; --c-sec-border: #7f93cf; --c-sec-text: #f2f6ff;
+  --c-link: #8ab4ff;
+  --c-card: #101a45; --c-card-border: #2b3c80; --c-card-shadow: #02041a;
+  --c-row: #16235a; --c-row-border: #34488f; --c-label: #a9b6e0;
+  --c-nav-bg: #123a63; --c-nav-bar: #62dcf2; --c-nav-text: #ffffff; --c-nav-hover: #16224f;
+  --c-ok-bg: #12361f; --c-warn: #ffd166; --c-warn-bg: #2e2408; --c-warn-border: #c99a1a;
+  --c-progress: #3fd0ee; --c-progress-2: #5fe3b3;
+}
+:root .rail.code-rail { --c-nav-bg: #123a63; --c-nav-bar: #62dcf2; --c-nav-text: #ffffff; --c-nav-hover: #16224f; }
+
+/* headings: their own colour, no boxes */
+:root[data-theme] .app .page :is(h2, h3, h4), :root[data-theme] .empty h2 { color: var(--c-head); text-shadow: none; }
+:root[data-theme] .lp-score, :root[data-theme] .lp-big, :root[data-theme] .app .dv-tile b { color: var(--c-head); text-shadow: none; }
+:root[data-theme] .now-label { color: var(--c-label); }
+:root[data-theme] .app .page > h2:first-child, :root[data-theme] .app .page.start > h2:first-child {
+  background: none; border: 0; box-shadow: none; padding: 0; transform: none; translate: none;
+}
+
+/* cards: one surface, softer edge, no tilt, glow or lift */
+:root[data-theme] .app :is(.now, .path li, .lp-card, .approval, .keys-row, .testimonial, .lp-section, .empty-state, .dv-edit, .keys-advanced) {
+  background: var(--c-card); color: var(--text); border: 2px solid var(--c-card-border); border-radius: 8px;
+  box-shadow: 4px 4px 0 var(--c-card-shadow); transform: none; translate: none; animation: none;
+}
+:root[data-theme] .app :is(.now, .path li, .step-head, .step-next, .lp-card, .dv-tile, .keys-row, .testimonial)::before,
+:root[data-theme] .app .now::after { display: none; }
+:root[data-theme] .app .path li:hover { translate: -2px -2px; box-shadow: 6px 6px 0 var(--c-card-shadow); }
+:root[data-theme] .app .path li.next, :root[data-theme] .app section.now { box-shadow: inset 6px 0 0 var(--c-nav-bar), 4px 4px 0 var(--c-card-shadow); }
+/* no box inside a box */
+:root[data-theme] .app :is(.lp-section, .lp-card, .now, .keys-row, .empty-state) :is(.lp-section, .lp-card, .keys-row, .testimonial, .approval, .empty-state) {
+  background: var(--c-row); border: 1.5px solid var(--c-row-border); box-shadow: none;
+}
+:root[data-theme] .app :is(.step-head, .step-next) { background: none; border: 0; box-shadow: none; padding: 0; transform: none; translate: none; }
+:root[data-theme] .app .step-next { margin-top: 48px; padding-top: 24px; border-top: 2px dashed var(--c-card-border); border-radius: 0; }
+
+/* "More" and help: a quiet text disclosure, not another card */
+:root[data-theme] .app .page details.more[open] {
+  background: none; border: 0; border-left: 3px solid var(--c-card-border); border-radius: 0; box-shadow: none; padding: 2px 0 2px 16px; translate: none;
+}
+:root[data-theme] .app .page details.more > summary, :root[data-theme] .app .page .howto-head, :root[data-theme] .app .page .howto-head[aria-expanded="true"] {
+  background: none; border: 0; box-shadow: none; padding: 4px 0; color: var(--c-link); font-weight: 700; translate: none;
+}
+:root[data-theme] .app .page details.more > summary:hover, :root[data-theme] .app .page .howto-head:hover {
+  background: none; box-shadow: none; translate: none; text-decoration: underline; text-underline-offset: 3px;
+}
+:root[data-theme] .app .page details.more > summary::before { content: "▸ "; }
+:root[data-theme] .app .page details.more[open] > summary::before { transform: rotate(90deg); }
+:root[data-theme] .app .page .howto { background: none; border: 0; box-shadow: none; padding: 0; translate: none; transform: none; }
+:root[data-theme] .app .page .howto:has(.howto-head[aria-expanded="true"]) { background: var(--c-card); border: 2px solid var(--c-card-border); border-radius: 8px; padding: 14px 18px; }
+
+/* buttons: orange primary (the only hard shadow), neutral secondary, blue text links */
+:root[data-theme] button.primary {
+  background: var(--c-primary); color: var(--c-on-primary); border: 2px solid var(--edge); outline: 0; box-shadow: 3px 3px 0 var(--c-primary-shadow);
+}
+:root[data-theme] button.primary:hover:not(:disabled) { background: var(--c-primary-hover); translate: -1px -1px; box-shadow: 4px 4px 0 var(--c-primary-shadow); }
+:root[data-theme] button.primary::after { display: none; }
+:root[data-theme] .page button:not(.link):not(.howto-head):not(.primary), :root[data-theme] footer button,
+:root[data-theme] .dialog button:not(.primary), :root[data-theme] .buddy-bubble button:not(.primary) {
+  background: var(--c-sec-bg); color: var(--c-sec-text); border: 2px solid var(--c-sec-border); box-shadow: none; font-weight: 700;
+}
+:root[data-theme] .page button:not(.link):not(.howto-head):not(.primary):hover:not(:disabled), :root[data-theme] footer button:hover:not(:disabled),
+:root[data-theme] .dialog button:not(.primary):hover:not(:disabled), :root[data-theme] .buddy-bubble button:not(.primary):hover {
+  background: var(--c-sec-hover); box-shadow: none; translate: none;
+}
+:root[data-theme] footer button.stop { color: var(--warn); border-color: var(--warn); }
+:root[data-theme] .page button.link {
+  background: none; border: 0; box-shadow: none; padding: 2px 0; color: var(--c-link);
+  text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px;
+}
+:root[data-theme] .page button.link:hover:not(:disabled) { background: none; box-shadow: none; translate: none; text-decoration-thickness: 3px; }
+:root[data-theme] .page a { color: var(--c-link); text-decoration-color: currentColor; }
+:root[data-theme] :is(input, textarea, select):focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-link) 35%, transparent); translate: none; }
+:root[data-theme] button:focus-visible { outline-color: var(--c-link); }
+
+/* left menu: a flat list; only the selected item is filled */
+:root[data-theme] .rail.path-rail button { background: transparent; border: 0; box-shadow: none; color: var(--text); border-radius: 6px; animation: none; }
+:root[data-theme] .rail.path-rail button:hover:not(:disabled) { background: var(--c-nav-hover); box-shadow: none; translate: none; }
+:root[data-theme] .rail.path-rail button.active { background: var(--c-nav-bg); color: var(--c-nav-text); border: 0; box-shadow: inset 4px 0 0 var(--c-nav-bar); translate: none; }
+:root[data-theme] .rail .switch-line { box-shadow: none; border-width: 2px; translate: none; }
+
+/* tables and tiles: a second, flatter surface */
+:root[data-theme] .page tbody { gap: 10px; }
+:root[data-theme] .page tbody tr { background: var(--c-row); border: 1.5px solid var(--c-row-border); border-radius: 8px; box-shadow: none; animation: none; }
+:root[data-theme] .page tbody tr:hover { translate: none; box-shadow: none; }
+:root[data-theme] .page tbody td { border-bottom-color: var(--c-row-border); }
+:root[data-theme] .page tbody td[data-label]::before { color: var(--c-label); font-size: 12px; }
+:root[data-theme] .app :is(.dv-tile, .dv-col, .lp-fieldset, .lp-banner) {
+  background: var(--c-row); border: 1.5px solid var(--c-row-border); box-shadow: none; translate: none; transform: none; animation: none;
+}
+:root[data-theme] .app .dv-col.drop { background: var(--c-nav-bg); }
+:root[data-theme] .app .dv-card { background: var(--c-card); border: 1.5px solid var(--c-row-border); border-left: 5px solid var(--c-row-border); box-shadow: none; }
+:root[data-theme] .app .dv-card:hover { translate: none; box-shadow: none; }
+:root[data-theme] .app .dv-card.p1 { border-left-color: var(--warn); }
+:root[data-theme] .app .dv-card.p2 { border-left-color: var(--c-warn-border); }
+
+/* status */
+:root[data-theme] .page .lp-notice, :root[data-theme] .page .lp-notice.warn {
+  background: var(--c-warn-bg); color: var(--text); border: 2px solid var(--c-warn-border); box-shadow: none;
+}
+:root[data-theme] .app :is(.lp-chip, .dv-badge) { box-shadow: none; border-width: 1.5px; translate: none; }
+:root[data-theme] .app .lp-chip.ok { border-color: var(--ok); background: var(--c-ok-bg); }
+
+/* progress */
+:root[data-theme] .start-bar { box-shadow: none; border-width: 2px; }
+:root[data-theme] .start-bar span { background: repeating-linear-gradient(90deg, var(--c-progress) 0 10px, var(--c-progress-2) 10px 12px); }
+:root[data-theme] main::before { display: none; }
+
+/* calmer motion: one page fade, no looping decorations */
+:root[data-theme] main > .page > *, :root[data-theme] .page details.more[open] > :not(summary),
+:root[data-theme] .path li, :root[data-theme] .path li.next, :root[data-theme] .rail.path-rail > * { animation: none; }
+:root[data-theme] main > .page { animation: fade 0.25s var(--ease) both; }
+:root[data-theme] .brand, :root[data-theme] .buddy-star, :root[data-theme] .where i,
+:root[data-theme] .path li.next .path-mark, :root[data-theme] .path-rail button[data-state="current"]::before { animation: none; }
+
+/* no star tile under the reading text; corner art only on wide windows */
+:root[data-theme] main .page { background-image: none; box-shadow: 6px 0 0 var(--shade); }
+@media (min-width: 1200px) {
+  :root[data-theme="light"] main .page.page {
+    background-image: url("./assets/art/light-sky.svg"), url("./assets/art/light-stars.svg"), url("./assets/art/light-hills-l.svg"), url("./assets/art/light-hills-r.svg");
+    background-repeat: no-repeat;
+  }
+  :root[data-theme="dark"] main .page.page {
+    background-image: url("./assets/art/dark-sky.svg"), url("./assets/art/dark-stars.svg"), url("./assets/art/dark-hills-l.svg"), url("./assets/art/dark-hills-r.svg");
+    background-repeat: no-repeat;
+  }
+}
+
+/* what the screenshots showed was still wrong */
+:root[data-theme] .rail.path-rail button.active:not([data-state="done"]):not([data-state="current"])::before { color: var(--c-nav-text); border-color: var(--c-nav-bar); }
+:root[data-theme] .app .page .lp-banner.warn { background: var(--c-warn-bg); color: var(--text); border: 2px solid var(--c-warn-border); }
+/* a row of buttons on the Keys page is not a card of its own */
+:root[data-theme] .app .page .keys-row { background: none; border: 0; box-shadow: none; padding: 0; translate: none; transform: none; }
+:root[data-theme] .app .page .keys-row::before { display: none; }
+:root[data-theme] .app .page :is(.keys-card) { background: var(--c-card); border: 2px solid var(--c-card-border); border-radius: 8px; box-shadow: 4px 4px 0 var(--c-card-shadow); }
+:root[data-theme] .app .page .keys-advanced { background: none; border: 0; border-top: 1px dashed var(--c-card-border); border-radius: 0; box-shadow: none; padding: 10px 0 0; translate: none; }
+:root[data-theme] .app .page :is(.keys-steps, .keys-backup, .keys-advanced) > summary { color: var(--c-link); font-weight: 700; }
+/* the Code area's side panels follow the same button and heading colours */
+:root[data-theme] .app .panel-header { color: var(--c-head); background: var(--panel); }
+:root[data-theme] .app aside button:not(.row-main):not(.row-action):not(.tab-close):not(.primary):not(.howto-head),
+:root[data-theme] .app .agents button:not(.tab-close):not(.primary):not(.howto-head),
+:root[data-theme] .app :is(.diff-bar, .bay-controls, .panel-form) button:not(.primary) {
+  background: var(--c-sec-bg); color: var(--c-sec-text); border: 2px solid var(--c-sec-border); box-shadow: none; translate: none;
+}
+:root[data-theme] .app :is(aside, .agents) .howto-head { background: none; border: 0; box-shadow: none; color: var(--c-link); padding: 4px 0; translate: none; }
+:root[data-theme] .app :is(aside, .agents) :is(h2, h3, h4) { color: var(--c-head); }

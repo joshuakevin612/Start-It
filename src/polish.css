@@ -1,0 +1,160 @@
+/*
+ * Readability layer, loaded last: two legible typefaces, one spacing rhythm, solid surfaces with
+ * real contrast, and no side bars. Colour roles stay as defined at the end of starry.css.
+ */
+:root {
+  --font-head: "Bricolage Grotesque Variable", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --font-body: "Atkinson Hyperlegible Next Variable", "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  --spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* text never sits close to its background */
+:root[data-theme="light"] { --sheet: #fbf6ea; --panel: #ffffff; --bg: #e7eef5; --text: #0d1430; --muted: #35405f; --c-label: #35405f; --c-card: #ffffff; --c-card-border: #d3c39a; }
+:root[data-theme="dark"] { --sheet: #0a1130; --panel: #111b45; --text: #f6f8ff; --muted: #cbd5f5; --c-label: #c3ceef; --c-card: #141f4d; --c-card-border: #3a4d96; }
+
+/* ---------- type ---------- */
+:root body, :root button, :root input, :root textarea, :root select { font-family: var(--font-body); }
+:root body { font-size: 15px; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+:root[data-theme] .app .page { font-size: 16px; line-height: 1.65; }
+:root[data-theme] .app .page p { text-wrap: pretty; max-width: 68ch; }
+:root[data-theme] .app :is(h1, h2, h3, h4), :root[data-theme] .app .switch-text, :root[data-theme] .empty h2, :root[data-theme] .app .lp-score {
+  font-family: var(--font-head); letter-spacing: -0.012em; text-wrap: balance;
+}
+:root[data-theme] .app main .page > h2:first-child, :root[data-theme] .app main .page.start > h2:first-child, :root[data-theme] .app main .page .step-head h2 {
+  font-size: 34px; font-weight: 750; line-height: 1.15; margin: 0 auto 12px;
+}
+:root[data-theme] .app main .page:not(.lp) h2:not(:first-child), :root[data-theme] .app main .page.lp h2, :root[data-theme] .app .now h3 { font-size: 22px; font-weight: 700; line-height: 1.3; }
+:root[data-theme] .app main .page h3 { font-size: 18px; font-weight: 700; line-height: 1.35; }
+:root[data-theme] .app main .page h4 { font-size: 16px; font-weight: 700; }
+:root[data-theme] button.primary, :root[data-theme] .app .page button.big { font-family: var(--font-head); font-size: 16px; font-weight: 700; }
+:root[data-theme] .app .page .hint { font-size: 14.5px; line-height: 1.6; color: var(--muted); }
+:root[data-theme] .app .now-label { font-family: var(--font-body); font-size: 14px; font-weight: 700; color: var(--c-label); }
+:root[data-theme] .app .page label { font-size: 14px; font-weight: 700; }
+
+/* ---------- space ---------- */
+:root[data-theme] .app main .page { padding: 56px 48px 120px; }
+:root[data-theme] .app main .page > * { max-width: 680px; }
+:root[data-theme] .app main .page:not(.lp) h2:not(:first-child), :root[data-theme] .app main .page.lp > h2 { margin: 48px auto 16px; }
+:root[data-theme] .app .lp-section { margin-top: 48px; }
+:root[data-theme] .app :is(.lp-section, .empty-state, .now, .keys-card) { padding: 28px 32px; }
+:root[data-theme] .app .lp-card { padding: 22px 26px; margin-block: 24px; }
+:root[data-theme] .app .path { gap: 14px; }
+:root[data-theme] .app .path li { padding: 18px 22px; }
+:root[data-theme] .app .page .actions, :root[data-theme] .app .page .lp-row { gap: 12px; margin-block: 20px; flex-wrap: wrap; }
+:root[data-theme] .app .page :is(.lp-form, .keys-form, .lead-form) { display: grid; gap: 18px; }
+:root[data-theme] .app .page label > :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select) { display: block; width: 100%; margin-top: 6px; }
+:root[data-theme] .app .page input[type="checkbox"] { display: inline-block; width: auto; }
+:root[data-theme] .app .page button { padding: 10px 18px; min-height: 42px; }
+:root[data-theme] .app .page .keys-card > * + * { margin-top: 14px; }
+:root[data-theme] .app .page .keys-card header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px; }
+:root[data-theme] .app .page .keys-card header h3 { margin: 0; }
+:root[data-theme] .app .page li + li { margin-top: 8px; }
+:root[data-theme] .app .rail.path-rail { gap: 6px; padding: 20px 14px 16px; }
+:root[data-theme] .app .rail.path-rail button { padding: 11px 12px; font-size: 14.5px; }
+:root[data-theme] .app .rail.path-rail button.sub { padding: 8px 12px; font-size: 14px; color: var(--muted); }
+:root[data-theme] .app .rail.path-rail .rail-label { margin-top: 20px; font-family: var(--font-body); }
+:root[data-theme] .app footer { padding: 8px 14px; gap: 12px; }
+
+/* ---------- surfaces: a full edge and a soft shadow; the hard shadow is kept for the one main button ---------- */
+:root[data-theme="light"] { --lift: 0 1px 2px rgb(60 45 10 / 0.1), 0 8px 24px rgb(60 45 10 / 0.1); }
+:root[data-theme="dark"] { --lift: 0 1px 2px rgb(0 0 0 / 0.5), 0 10px 28px rgb(0 0 0 / 0.45); }
+:root[data-theme] .app :is(.now, .path li, .lp-card, .approval, .keys-row:not(.page .keys-row), .testimonial, .lp-section, .empty-state, .dv-edit),
+:root[data-theme] .app .page .keys-card {
+  background: var(--c-card); border: 1.5px solid var(--c-card-border); border-radius: 12px; box-shadow: var(--lift);
+}
+:root[data-theme] .app .path li:hover { translate: 0 -2px; box-shadow: var(--lift); border-color: var(--c-nav-bar); }
+:root[data-theme] .app .path li.next, :root[data-theme] .app section.now { border: 2px solid var(--c-nav-bar); box-shadow: var(--lift); }
+:root[data-theme] .app .rail.path-rail button.active { box-shadow: none; background: var(--c-nav-bg); border: 1.5px solid var(--c-nav-bar); }
+:root[data-theme] .app .page details.more[open] {
+  border: 1.5px solid var(--c-card-border); border-radius: 12px; background: var(--c-card); padding: 16px 24px 24px; box-shadow: var(--lift);
+}
+:root[data-theme] .app .page .howto:has(.howto-head[aria-expanded="true"]) { border-radius: 12px; padding: 18px 24px; box-shadow: var(--lift); }
+:root[data-theme] .app .page .dv-card { border: 1.5px solid var(--c-row-border); }
+:root[data-theme] .app .page .dv-card.p1 { border-color: var(--warn); }
+:root[data-theme] .app .page .dv-card.p2 { border-color: var(--c-warn-border); }
+:root[data-theme] .app .page blockquote, :root[data-theme] .app .page .lead-event { border-left: 0; }
+
+/* nothing decorative behind the words */
+:root[data-theme] .app main .page.page { background-image: none; background-color: var(--sheet); }
+
+/* ---------- the Developer mode switch: knob and label sit dead centre ---------- */
+:root[data-theme] .app .rail-switch { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 10px; }
+:root[data-theme] .app .rail-switch .switch-text { font-size: 14px; font-weight: 700; line-height: 1; }
+:root[data-theme] .app input[type="checkbox"].switch, :root[data-theme] .app .page input[type="checkbox"].switch { box-sizing: border-box; width: 48px; height: 28px; border-width: 2px; border-radius: 999px; box-shadow: none; }
+:root[data-theme] .app input[type="checkbox"].switch::before, :root[data-theme] .app .page input[type="checkbox"].switch::before { box-sizing: border-box; top: 0; bottom: 0; left: 3px; margin: auto 0; width: 18px; height: 18px; border: 0; border-radius: 50%; }
+:root[data-theme] .app input[type="checkbox"].switch:checked::before, :root[data-theme] .app .page input[type="checkbox"].switch:checked::before { translate: 20px 0; }
+
+/* ---------- the opening animation ---------- */
+:root .loader { overflow: hidden; clip-path: circle(150% at 50% 45%); transition: clip-path 0.8s cubic-bezier(0.7, 0, 0.3, 1); }
+:root .loader.leaving { opacity: 1; clip-path: circle(0% at 50% 45%); pointer-events: none; }
+:root .loader-box, :root .loader.leaving .loader-box { background: none; border: 0; box-shadow: none; animation: none; gap: 14px; }
+.loader-star { position: relative; display: grid; place-items: center; width: 180px; height: 150px; }
+.loader-star img { animation: star-in 1.1s var(--ease) both, bob 3s ease-in-out 1.2s infinite; filter: drop-shadow(0 0 24px rgb(98 220 242 / 0.8)); }
+.loader-star i { position: absolute; width: 120px; height: 120px; border: 2px solid #62dcf2; border-radius: 50%; opacity: 0; animation: ring 1.8s var(--ease) 0.7s infinite; }
+.loader-star i + i { animation-delay: 1.3s; border-color: #ffd98a; }
+:root .loader-box h1 { font: 800 56px/1.1 var(--font-head); letter-spacing: -0.02em; }
+.loader-box h1 span { display: inline-block; animation: rise 0.7s var(--ease) both; }
+.loader-box p { margin: 0 0 10px; color: #cbd5f5; font-size: 17px; animation: rise 0.7s var(--ease) 0.9s both; }
+:root .loader-bar { width: min(320px, 70vw); height: 8px; border: 0; border-radius: 999px; background: rgb(255 255 255 / 0.14); }
+:root .loader-bar span { background: linear-gradient(90deg, #62dcf2, #ffd98a); }
+:root .loader-bar span::after { display: none; }
+:root .loader-line { width: min(320px, 70vw); font: 500 14px/1 var(--font-body); }
+@keyframes star-in { from { opacity: 0; transform: scale(0.1) rotate(-220deg); } 70% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes ring { from { opacity: 0.9; transform: scale(0.6); } to { opacity: 0; transform: scale(1.8); } }
+@keyframes rise { from { opacity: 0; transform: translateY(28px); } }
+@media (prefers-reduced-motion: reduce) { :root .loader { display: grid; transition: none; } .loader-star i { display: none; } }
+
+/* ---------- what the screenshots showed ---------- */
+:root { --pixel: var(--font-head); --display: var(--font-head); }
+:root[data-theme] .app main .page.page .step-head h2 { font-size: 34px; }
+:root[data-theme] .app .page label .hint, :root[data-theme] .app .page label small { font-weight: 400; }
+:root[data-theme] .app .rail-switch .switch-text { white-space: nowrap; }
+:root[data-theme] .app .rail.code-rail { width: 232px; }
+:root[data-theme] .app .page .dv-card button { min-height: 32px; padding: 5px 10px; font-size: 13px; margin: 6px 6px 0 0; }
+
+/* ---------- short pages: tabs, one-line rows, compact tables ---------- */
+.seg { margin-block: 8px; }
+:root[data-theme] .app .page .seg-bar { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 20px; border-bottom: 1.5px solid var(--c-card-border); }
+:root[data-theme] .app .page .seg-bar button {
+  border: 0; border-radius: 8px 8px 0 0; background: none; box-shadow: none; min-height: 38px; padding: 8px 16px; color: var(--muted); font-weight: 700; translate: none;
+}
+:root[data-theme] .app .page .seg-bar button[aria-selected="true"] { background: var(--c-nav-bg); color: var(--c-nav-text); }
+:root[data-theme] .app .page .fold {
+  background: var(--c-card); border: 1.5px solid var(--c-card-border); border-radius: 10px; margin-block: 8px;
+}
+:root[data-theme] .app .page .fold > summary { display: flex; align-items: center; gap: 12px; padding: 12px 16px; cursor: pointer; list-style: none; font-weight: 700; }
+:root[data-theme] .app .page .fold > summary::-webkit-details-marker { display: none; }
+:root[data-theme] .app .page .fold > summary::before { content: "▸"; color: var(--muted); transition: transform 0.2s var(--ease); }
+:root[data-theme] .app .page .fold[open] > summary::before { transform: rotate(90deg); }
+.fold-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+:root[data-theme] .app .page .fold-body { padding: 0 16px 16px 40px; }
+:root[data-theme] .app .page .fold-body .actions { margin-block: 12px 0; }
+:root[data-theme] .app .page :is(.fold-body, tbody) button { min-height: 32px; padding: 5px 12px; font-size: 13.5px; }
+
+/* tables: one line per row, and a long list scrolls inside itself */
+:root[data-theme] .app .page table { display: block; max-height: 380px; overflow: auto; margin-block: 12px; border: 1.5px solid var(--c-row-border); border-radius: 10px; background: var(--c-row); }
+:root[data-theme] .app .page thead { display: table-header-group; position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+:root[data-theme] .app .page tbody { display: table-row-group; }
+:root[data-theme] .app .page tr, :root[data-theme] .app .page tbody tr { display: table-row; background: none; border: 0; box-shadow: none; animation: none; translate: none; }
+:root[data-theme] .app .page th, :root[data-theme] .app .page td, :root[data-theme] .app .page tbody td {
+  display: table-cell; width: auto; padding: 8px 12px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--c-row-border); font-size: 14px;
+}
+:root[data-theme] .app .page th { position: sticky; top: 0; z-index: 1; background: var(--c-row); color: var(--c-label); font-size: 12.5px; }
+:root[data-theme] .app .page tbody td[data-label]::before { content: none; }
+:root[data-theme] .app .page tbody td:empty { display: table-cell; }
+
+/* number tiles: a tight strip */
+:root[data-theme] .app .page .dv-tiles { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
+:root[data-theme] .app .page .dv-tile { display: flex; align-items: baseline; gap: 8px; padding: 8px 14px; border-radius: 10px; min-width: 0; flex: 0 1 auto; }
+:root[data-theme] .app .page .dv-tile b { font-size: 18px; }
+
+/* ---------- less on screen ---------- */
+:root[data-theme] .app .page .dv-board { grid-template-columns: repeat(5, minmax(128px, 1fr)); gap: 8px; }
+:root[data-theme] .app .page .dv-card details.more { margin: 6px 0 0; border: 0; padding: 0; background: none; box-shadow: none; }
+:root[data-theme] .app .page .quick-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+:root[data-theme] .app .page .quick-add > label { flex: 1; min-width: 240px; }
+:root[data-theme] .app .page .quick-add > details.more { flex-basis: 100%; }
+:root[data-theme] .app .page .quick-add > details.more[open] > label { margin-bottom: 12px; }
+:root[data-theme] .app .agents .agent-form { align-items: flex-end; gap: 14px; }
+:root[data-theme] .app .agents details.more > summary { cursor: pointer; color: var(--c-link); font-weight: 700; padding: 8px 0; }
+:root[data-theme] .app .agents details.more > label { display: block; margin-block: 8px; }

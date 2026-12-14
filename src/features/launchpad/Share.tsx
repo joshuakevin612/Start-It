@@ -60,7 +60,7 @@ export default function Share({ venture }: { venture: Venture }) {
   if (url === null)
     return (
       <Section title="First, put your page online">
-        <p>There is nothing to share yet. Once your page is online, its link appears here.</p>
+        <p>Your link appears here once the page is online.</p>
         <button className="primary" onClick={() => goTo("landing")}>
           Go to your page
         </button>
@@ -78,7 +78,7 @@ export default function Share({ venture }: { venture: Venture }) {
       <Section title="A message you can send">
         <p>{message}</p>
         <button onClick={() => void copy(message, "Message")}>Copy the message</button>
-        <p className="hint">Send it yourself to people who really have this problem: friends of friends, a group you belong to, or customers you already know. Ten of the right people tell you more than a hundred strangers.</p>
+        <p className="hint">Send it to people who have this problem. Ten of the right people beat a hundred strangers.</p>
       </Section>
       <Section title="Who signed up">
         <p>

@@ -91,16 +91,16 @@ function Status({ connected, checkedAt, noKey }: { connected: boolean; checkedAt
   );
 }
 
-function Card({ title, purpose, status, children }: { title: string; purpose: string; status: ReactNode; children: ReactNode }) {
+function Card({ title, purpose, status, startOpen, children }: { title: string; purpose: string; status: ReactNode; startOpen?: boolean; children: ReactNode }) {
   return (
-    <section className="keys-card" aria-label={title}>
-      <header>
+    <details className="more keys-card" aria-label={title} open={startOpen || undefined}>
+      <summary>
         <h3>{title}</h3>
         {status}
-      </header>
+      </summary>
       <p>{purpose}</p>
       {children}
-    </section>
+    </details>
   );
 }
 
@@ -253,6 +253,7 @@ function ProviderCard({
 
   return (
     <Card
+      startOpen={!view}
       title={form.label || info.name}
       purpose="Lets StartIt’s AI features write and think for you."
       status={view ? <Status connected={view.has_key || local} checkedAt={view.checked_at} noKey={local && !view.has_key} /> : <span className="keys-status warn">Not saved yet</span>}
@@ -765,6 +766,77 @@ function LinkedInCard({ status, reload }: { status: ServiceKey; reload: () => vo
   );
 }
 
+// ---------- Gmail ----------
+
+const GMAIL_STEPS = [
+  "Click “Open Google app passwords” and sign in with the Gmail account you want to send from.",
+  "If Google says the setting is not available, turn on 2-Step Verification for your account first, then come back.",
+  "Type a name, for example StartIt, and click Create.",
+  "Google shows 16 letters. Copy them, paste them in the box below and click Save.",
+];
+
+function GmailCard() {
+  const { fail, say, ask } = useStore();
+  const [saved, setSaved] = useState<string | null>(null);
+  const [address, setAddress] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const reload = useCallback(() => void keysApi.gmailAddress().then(setSaved, fail), [fail]);
+  useEffect(reload, [reload]);
+  async function connect(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await keysApi.gmailSave(address, password);
+      setPassword("");
+      say("Saved. Google accepted it.");
+      reload();
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove() {
+    if ((await ask("Stop sending from this Gmail account? You can still copy emails and send them yourself.", { confirmLabel: "Remove" })) === null) return;
+    await keysApi.gmailRemove().then(reload, fail);
+  }
+  return (
+    <Card
+      title="Gmail"
+      purpose="Lets you send an email to someone in your list without leaving StartIt. Nothing is sent until you press Send and confirm."
+      status={saved ? <span className="keys-status ok">Connected ✓ — {saved}</span> : <span className="keys-status warn">Not added yet</span>}
+    >
+      <Steps steps={GMAIL_STEPS} />
+      <div className="keys-row">
+        <button type="button" onClick={() => open("https://myaccount.google.com/apppasswords", fail)}>
+          Open Google app passwords
+        </button>
+      </div>
+      <form className="keys-form" onSubmit={(e) => void connect(e)}>
+        <label>
+          Your Gmail address
+          <input type="email" aria-label="Your Gmail address" value={address} onChange={(e) => setAddress(e.target.value)} />
+        </label>
+        <label>
+          App password (not your normal password)
+          <input type="password" autoComplete="off" aria-label="Gmail app password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        <div className="keys-row">
+          <button className="primary" disabled={!address.trim() || !password.trim() || busy}>
+            {busy ? "Checking…" : "Save"}
+          </button>
+          {saved && (
+            <button type="button" onClick={() => void remove()}>
+              Remove
+            </button>
+          )}
+        </div>
+      </form>
+    </Card>
+  );
+}
+
 export default function Keys() {
   const codeMode = useCodeMode((c) => c.on);
   const { fail } = useStore();
@@ -792,6 +864,8 @@ export default function Keys() {
       <Models />
       <h2>Putting your page online</h2>
       {status && <VercelCard status={status.vercel} reload={reload} />}
+      <h2>Sending email</h2>
+      <GmailCard />
       {codeMode && (
         <More label="Other accounts">
           <BlobCard />

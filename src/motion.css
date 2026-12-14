@@ -1,0 +1,190 @@
+/*
+ * Softer type and purposeful motion, loaded last. Rules followed (animate / emil-design-eng skills):
+ * under 300ms, ease-out, only transform and opacity, a small press on buttons, nothing decorative on
+ * things used all day, and opacity only when Windows animations are off.
+ */
+:root {
+  --font-head: "Nunito Variable", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --font-body: "Nunito Variable", "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+/* softer on the eyes: no near-black on white, no pure white on navy */
+:root[data-theme="light"] { --text: #2b3152; --muted: #4b5578; --sheet: #faf6ee; }
+:root[data-theme="dark"] { --text: #dfe4f7; --muted: #b4bedf; }
+:root body { font-weight: 500; letter-spacing: 0.005em; -webkit-font-smoothing: antialiased; }
+:root[data-theme] .app :is(h1, h2, h3, h4) { letter-spacing: 0; }
+:root[data-theme] .app main .page > h2:first-child, :root[data-theme] .app main .page.page .step-head h2 { font-weight: 800; }
+:root[data-theme] .app :is(input, textarea, select, .page button, .rail button, .fold, .dv-card, .now, .path li) { border-radius: 12px; }
+
+/* ---------- motion ---------- */
+:root { interpolate-size: allow-keywords; }
+:root[data-theme] .app button:not(:disabled), :root[data-theme] .dialog button {
+  transition: transform 140ms var(--ease-out), background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+:root[data-theme] button:active:not(:disabled) { translate: none !important; transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme] .app .page button:not(.link):not(.howto-head):hover:not(:disabled) { transform: translateY(-1px); }
+  :root[data-theme] .app .page button:active:not(:disabled) { transform: scale(0.97); }
+  :root[data-theme] .app .rail.path-rail button:hover:not(:disabled) { transform: translateX(3px); }
+  :root[data-theme] .app .page :is(.fold, .dv-card, .path li) { transition: transform 180ms var(--ease-out), border-color 180ms ease; }
+  :root[data-theme] .app .page :is(.fold, .dv-card):hover { transform: translateY(-2px); border-color: var(--c-nav-bar); }
+}
+/* folded sections slide open */
+:root[data-theme] .app details::details-content {
+  block-size: 0; overflow: clip; opacity: 0;
+  transition: block-size 220ms var(--ease-out), opacity 180ms var(--ease-out), content-visibility 220ms allow-discrete;
+}
+:root[data-theme] .app details[open]::details-content { block-size: auto; opacity: 1; }
+/* a page or tab arrives from just below; lists follow one after another */
+@keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
+:root[data-theme] .app main > .page { animation: arrive 220ms var(--ease-out) both; }
+:root[data-theme] .app .seg > [role="tabpanel"] { animation: arrive 200ms var(--ease-out) both; }
+:root[data-theme] .app .page :is(.path li, .dv-tile, .dv-col, .seg .lp-list li) { animation: arrive 240ms var(--ease-out) both; }
+:root[data-theme] .app .page :is(.path li, .dv-tile, .dv-col, .seg .lp-list li):nth-child(2) { animation-delay: 40ms; }
+:root[data-theme] .app .page :is(.path li, .dv-tile, .dv-col, .seg .lp-list li):nth-child(3) { animation-delay: 80ms; }
+:root[data-theme] .app .page :is(.path li, .dv-tile, .dv-col, .seg .lp-list li):nth-child(4) { animation-delay: 120ms; }
+:root[data-theme] .app .page :is(.path li, .dv-tile, .dv-col, .seg .lp-list li):nth-child(n + 5) { animation-delay: 160ms; }
+/* dialogs, messages and errors */
+@keyframes settle { from { opacity: 0; transform: scale(0.96); } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(6px); } }
+:root[data-theme] .dialog { animation: settle 200ms var(--ease-out) both; }
+:root[data-theme] .app .notice:not(:empty) { animation: rise-in 220ms var(--ease-out) both; }
+:root[data-theme] .app .dv-bar-fill { transform-origin: left; animation: fill 500ms var(--ease-out) both; }
+@keyframes fill { from { transform: scaleX(0); } }
+
+/* ---------- Ctrl+K ---------- */
+.jump-back { align-items: flex-start; padding-top: 14vh; }
+:root[data-theme] .dialog.jump { width: min(440px, 90vw); padding: 10px; animation: none; }
+:root[data-theme] .dialog.jump input { width: 100%; box-sizing: border-box; font-size: 17px; padding: 12px 14px; }
+.jump ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 46vh; overflow: auto; }
+:root[data-theme] .dialog.jump li button { width: 100%; text-align: left; border: 0; background: none; box-shadow: none; padding: 10px 14px; border-radius: 10px; color: var(--text); font-weight: 700; }
+:root[data-theme] .dialog.jump li button.on { background: var(--c-nav-bg); color: var(--c-nav-text); }
+
+/* ---------- stays tidy when there is a lot of it ---------- */
+:root[data-theme] .app :is(.dv-card-title, .fold-title, .path h3, .row-main, .commit) {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+}
+:root[data-theme] .app .page .dv-col { max-height: 420px; overflow-y: auto; min-width: 0; }
+:root[data-theme] .app .page :is(.dv-list, .prospects, ul.lp-list) { max-height: 300px; overflow-y: auto; }
+:root[data-theme] .app .page td { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-theme] .app .page tr:has(pre) td { white-space: normal; max-width: none; }
+:root[data-theme] .app .page .howto-body { font-size: 14px; line-height: 1.55; }
+:root[data-theme] .app .page .howto-body ol { margin-bottom: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme] .app :is(main > .page, .seg > [role="tabpanel"], .page *), :root[data-theme] .dialog { animation: fade-only 150ms ease both; }
+  :root[data-theme] .app button, :root[data-theme] .app details::details-content { transition: none; }
+}
+@keyframes fade-only { from { opacity: 0; } }
+
+/* ---------- softer edges: no hard black outlines or offset "sticker" shadows ---------- */
+:root[data-theme="light"] { --edge: #b9bcd3; --shade: rgb(43 49 82 / 0.12); }
+:root[data-theme="dark"] { --edge: #3a4a86; --shade: rgb(0 0 0 / 0.35); }
+:root[data-theme] .app :is(button, .switch-line, .bay, .keys-row, .lp-notice, .dv-edit), :root[data-theme] .dialog, :root[data-theme] .dialog button {
+  box-shadow: 0 1px 3px var(--shade);
+}
+:root[data-theme] .app .page button.primary, :root[data-theme] .app button.primary { box-shadow: 0 3px 10px rgb(255 138 61 / 0.28); border-color: transparent; }
+:root[data-theme] .app .page button.primary:disabled { box-shadow: none; }
+:root[data-theme] .app .rail button { box-shadow: none; }
+:root[data-theme] .app * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 35%, transparent) transparent; }
+
+/* ---------- one quiet line for "something needs your attention" ---------- */
+:root[data-theme] .app .page .lp-notice.warn, :root[data-theme] .app .page .lp-banner, :root[data-theme] .app .page .lp-banner.warn {
+  border: 1px solid var(--c-warn-border); border-radius: 12px; background: var(--c-warn-bg); box-shadow: none; padding: 10px 14px; margin-block: 0 14px; font-size: 14px; line-height: 1.5;
+}
+:root[data-theme] .app .page .keys-link { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+:root[data-theme] .app .page .keys-link p { margin: 0; flex: 1; min-width: 220px; font-size: 14px; color: var(--text); }
+:root[data-theme] .app .page .keys-link button { margin: 0; min-height: 0; padding: 6px 14px; font-size: 13px; }
+
+/* ---------- less air above the thing you came to do ---------- */
+:root[data-theme] .app main .page { padding-top: 32px; padding-bottom: 96px; }
+:root[data-theme] .app .step-head { margin-bottom: 16px; }
+:root[data-theme] .app .page.page > button { width: fit-content; margin-left: max(0px, calc((100% - 680px) / 2)); margin-right: auto; }
+:root[data-theme] .app .page > h2 { margin-top: 28px; }
+
+/* ---------- left bar fits without a chunky scrollbar ---------- */
+:root[data-theme] .app .rail button { padding-block: 7px; min-height: 36px; margin-block: 1px; }
+:root[data-theme] .app .rail { scrollbar-color: color-mix(in srgb, var(--muted) 20%, transparent) transparent; }
+.statusbar .actions, footer .actions { display: flex; align-items: center; gap: 8px; }
+
+/* ---------- Keys: the AI companies as an even row of choices ---------- */
+:root[data-theme] .app .page .keys-row[role="group"] { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; background: none; border: 0; box-shadow: none; padding: 0; }
+:root[data-theme] .app .page .keys-row[role="group"] > span { grid-column: 1 / -1; font-weight: 700; }
+:root[data-theme] .app .page .keys-row[role="group"] button { width: 100%; margin: 0; min-height: 52px; }
+
+/* ---------- tables fit their box ---------- */
+:root[data-theme] .app .page :is(th, td) { padding-inline: 10px; }
+:root[data-theme] .app .page td { max-width: none; white-space: normal; overflow-wrap: break-word; }
+:root[data-theme] .app .page td:first-child { min-width: 110px; }
+
+/* ---------- thinner frames in the editor area; no confetti behind text ---------- */
+:root[data-theme] { --bw: 1px; }
+:root[data-theme] .app :is(.center, .agents) { background-image: none; }
+:root[data-theme] .app .empty { box-shadow: 0 6px 24px var(--shade); }
+:root[data-theme] main .page { box-shadow: none; }
+:root[data-theme] main > .page { animation: arrive 220ms var(--ease-out) both; }
+:root[data-theme] main > .page > * { animation: none; }
+
+/* ---------- small windows: give the page the room ---------- */
+@media (max-width: 1100px) {
+  :root[data-theme] .app aside.right { width: 240px !important; }
+  :root[data-theme] .app aside:not(.right) { max-width: 220px; }
+  :root[data-theme] .app .rail { max-width: 190px; }
+  :root[data-theme] .app .statusbar .hint[title^="Press Ctrl"] { display: none; }
+}
+/* ---------- quieter secondary controls ---------- */
+.dv-url { margin: 2px 0 6px; overflow-wrap: anywhere; }
+:root[data-theme] .app .page .dv-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+:root[data-theme] .app .page form > button.primary { width: fit-content; justify-self: start; align-self: flex-start; }
+:root[data-theme] .app .page .dv-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+:root[data-theme] .app .page .dv-row button, :root[data-theme] .app .page .dv-head button { min-height: 0; padding: 6px 14px; font-size: 13px; }
+:root[data-theme] .app .rail .rail-switch { gap: 8px; padding-inline: 6px; }
+:root[data-theme] .app .page th { white-space: nowrap; }
+:root[data-theme] .app .page td { font-size: 13.5px; }
+:root[data-theme] .app .page .dv-heat { zoom: 0.88; }
+
+/* ---------- Keys: one line per account until you open it ---------- */
+:root[data-theme] .app .page details.more.keys-card { display: block; margin-block: 0 10px; padding: 0 18px; background: var(--panel); border: 1px solid var(--edge); border-radius: 14px; box-shadow: none; }
+:root[data-theme] .app .page details.keys-card > summary { display: flex; align-items: center; gap: 12px; padding: 14px 0; list-style: none; cursor: pointer; }
+:root[data-theme] .app .page details.keys-card > summary::after { content: "▸"; transition: transform 180ms var(--ease-out); color: var(--muted); }
+:root[data-theme] .app .page details.keys-card[open] > summary::after { transform: rotate(90deg); }
+:root[data-theme] .app .page details.keys-card > summary h3 { margin: 0; flex: 1; font-size: 17px; }
+:root[data-theme] .app .page details.keys-card[open] { padding-bottom: 16px; }
+
+/* ---------- Home: the five steps are one list, not five cards ---------- */
+:root[data-theme] .app .page .path { gap: 0; border: 1px solid var(--edge); border-radius: 14px; overflow: hidden; background: var(--panel); padding: 0; }
+:root[data-theme] .app .page .path li { margin: 0; border: 0; border-radius: 0; box-shadow: none; transform: none; padding: 10px 16px; background: transparent; }
+:root[data-theme] .app .page .path li + li { border-top: 1px solid var(--edge); }
+:root[data-theme] .app .page .path li:hover { transform: none; translate: none; background: var(--c-row-hover, color-mix(in srgb, var(--c-nav-bg) 45%, transparent)); }
+:root[data-theme] .app .page .path li button { min-height: 0; padding: 5px 12px; font-size: 13px; border-color: transparent; background: none; color: var(--c-link); }
+:root[data-theme] .app .page details.keys-card > summary::before { content: none; }
+:root[data-theme] .app .page .path.path > li { border-width: 0; border-radius: 0; box-shadow: none; background: transparent; margin: 0; }
+:root[data-theme] .app .page .path.path > li + li { border-top: 1px solid var(--edge); }
+:root[data-theme] .app .page .path.path > li:hover { background: color-mix(in srgb, var(--c-nav-bg) 40%, transparent); }
+/* a button you cannot press yet sits back, instead of looking like a faded call to action */
+:root[data-theme] .app .page button.primary:disabled { background: transparent; border: 1px dashed var(--edge); color: var(--muted); opacity: 1; box-shadow: none; }
+
+/* ---------- the page's name always comes first, then "which idea" (step pages already do this) ---------- */
+:root[data-theme] .app .page:not(:has(.step-head)):has(> .lp-picker):has(> h2, > .lp-section-head) > * { order: 2; }
+:root[data-theme] .app .page:not(:has(.step-head)):has(> .lp-picker):has(> h2, > .lp-section-head) > :is(h2, .lp-section-head) { order: 0; }
+:root[data-theme] .app .page:not(:has(.step-head)):has(> .lp-picker):has(> h2, > .lp-section-head) > .lp-picker { order: 1; }
+
+/* ---------- conversations read like a chat: yours on the right ---------- */
+:root[data-theme] .app .lp-messages { border: 0; background: none; box-shadow: none; padding: 0; }
+:root[data-theme] .app .lp-messages .message { width: fit-content; max-width: 85%; margin-block: 6px; animation: rise-in 220ms var(--ease-out) both; }
+:root[data-theme] .app .lp-messages .message * { box-shadow: none; }
+:root[data-theme] .app .lp-messages .message.user { margin-left: auto; margin-right: 0; }
+:root[data-theme] .app .lp-messages .message.assistant { margin-right: auto; margin-left: 0; }
+:root[data-theme] .app .lp-chat .lp-section-head button { min-height: 0; padding: 6px 14px; font-size: 13px; }
+
+/* ---------- a row of tools: one real button, the rest read as links ---------- */
+:root[data-theme] .app .page .lp-section-head .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+:root[data-theme] .app .page .lp-section-head .actions button:not(:first-child):not(.primary) { border-color: transparent; background: none; box-shadow: none; color: var(--c-link); padding-inline: 8px; min-height: 34px; font-size: 13px; }
+:root[data-theme] .app .page .lp-section-head .actions button:not(:first-child):not(.primary):hover:not(:disabled) { text-decoration: underline; }
+:root[data-theme] .app .page .lp-section-head .actions button:disabled { color: var(--muted); }
+
+/* ---------- readable small print; dialogs lift off a softened page ---------- */
+:root[data-theme] .app .page :is(.dv-badge, .dv-heat-months, .dv-heat-months span) { font-size: 12px; }
+:root[data-theme] .backdrop { backdrop-filter: blur(3px); animation: fade-only 160ms ease both; }
+:root[data-theme] .app :is(input, textarea, select) { transition: border-color 150ms ease, box-shadow 150ms ease; }
+:root[data-theme] .app :is(input:not([type="checkbox"]), textarea, select):focus-visible { outline: none; border-color: var(--c-link); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-link) 25%, transparent); }

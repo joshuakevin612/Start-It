@@ -65,7 +65,7 @@ export function ProviderNotice() {
   if (has !== false) return null;
   return (
     <div className="lp-notice warn">
-      <KeysLink what="An AI key">No AI key is added yet. Add one before using the buttons that write with AI.</KeysLink>
+      <KeysLink what="An AI key">No AI key is added yet, so the AI buttons will not work.</KeysLink>
     </div>
   );
 }
@@ -74,7 +74,7 @@ export function StaleBanner({ items, kind, what }: { items: StaleItem[]; kind: S
   const item = items.find((i) => i.kind === kind);
   if (!item) return null;
   return (
-    <p className="lp-banner" role="status">
+    <p className="lp-banner warn" role="status">
       {staleMessage(item, what)}
     </p>
   );

@@ -1,12 +1,13 @@
 import { plainAction, plainActor } from "../../lib/readable";
 import { useState, type DragEvent, type FormEvent } from "react";
+import More from "../../components/More";
 import HowTo from "../../components/HowTo";
 import Term from "../../components/Term";
 import { api } from "../../ipc";
 import { devopsApi, type Card, type Column } from "../../ipc/devops";
 import { useStore } from "../../store";
 import { useAct, usePoll } from "./hooks";
-import { PRIORITY, ago, formatDuration, when } from "./lib";
+import { PRIORITY, ago, when } from "./lib";
 
 const COLUMNS: { id: Column; label: string; hint: string }[] = [
   { id: "todo", label: "To do", hint: "Not started" },
@@ -67,7 +68,6 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
     await act(() => api.taskDelete(workspaceId, card.id));
   }
 
-  const m = data.metrics;
   return (
     <>
       <h2>Board</h2>
@@ -82,27 +82,7 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
           </>,
         ]}
       />
-      <p className="hint">
-        Agent tasks reach Done only after StartIt runs the tests
-        {data.verify_command ? ` (${data.verify_command})` : " (no test command is set yet: set one on the Tests page)"} and the Critic or you approve.
-      </p>
-
-      <div className="dv-tiles">
-        {m.counts.map(([col, n]) => (
-          <div className="dv-tile" key={col}>
-            <b>{n}</b>
-            <span>{COLUMNS.find((c) => c.id === col)?.label}</span>
-          </div>
-        ))}
-        <div className="dv-tile">
-          <b>{m.done_last_7_days}</b>
-          <span>Done in the last 7 days</span>
-        </div>
-        <div className="dv-tile" title="The middle value of how long finished tasks took from being created to being done">
-          <b>{m.median_cycle_ms === null ? "–" : formatDuration(m.median_cycle_ms)}</b>
-          <span>{m.median_cycle_ms === null ? "Typical time to finish a task: not enough finished tasks yet" : `Typical time to finish a task (from ${m.cycle_samples} task${m.cycle_samples === 1 ? "" : "s"})`}</span>
-        </div>
-      </div>
+      {!data.verify_command && <p className="hint">To finish agent tasks, set a test command on the Tests page.</p>}
 
       <div className="dv-board" role="list">
         {COLUMNS.map((col) => {
@@ -139,9 +119,10 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
                   </div>
                   <div className="dv-badges">
                     <span className="dv-badge">{card.assignee || "any agent"}</span>
-                    <span className="dv-badge">{PRIORITY[card.priority]} priority</span>
+                    {card.priority !== 2 && <span className="dv-badge">{PRIORITY[card.priority]}</span>}
                     {card.blocked_by.length > 0 && <span className="dv-badge warn">blocked by {card.blocked_by.map((i) => `#${i}`).join(", ")}</span>}
                   </div>
+                  <More label="Open">
                   {card.detail && <div className="hint dv-detail">{card.detail}</div>}
                   {card.paths.length > 0 && <div className="hint">Files: {card.paths.join(", ")}</div>}
                   {card.summary && <div className="hint">Summary: {card.summary}</div>}
@@ -161,6 +142,7 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
                     )}
                     <button onClick={() => void remove(card)}>Delete task</button>
                   </div>
+                  </More>
                 </article>
               ))}
             </section>
@@ -170,13 +152,15 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
 
       {editing && <EditCard key={editing.id} card={editing} agents={agents} close={() => setEditing(null)} save={(change) => act(() => devopsApi.editCard(workspaceId, editing.id, change)).then((ok) => ok && setEditing(null))} />}
 
-      {data.cards.length === 0 && <p className="hint">The board is empty. Fill in the form below and click “Add this task” to create the first one.</p>}
-      <h2>New task</h2>
-      <form className="agent-form" onSubmit={create}>
+      <form className="agent-form quick-add" onSubmit={create}>
         <label>
           What needs doing
           <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
         </label>
+        <button className="primary" disabled={!form.title.trim()}>
+          Add this task
+        </button>
+        <More label="Task options">
         <label>
           More detail (optional)
           <input value={form.detail} onChange={(e) => setForm({ ...form, detail: e.target.value })} />
@@ -207,11 +191,10 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
             <option key={a} value={a} />
           ))}
         </datalist>
-        <button className="primary" disabled={!form.title.trim()}>
-          Add this task
-        </button>
+        </More>
       </form>
 
+      <More label="History">
       <div className="dv-two">
         <div>
           <h2>What happened on the board</h2>
@@ -243,6 +226,7 @@ export default function Board({ workspaceId }: { workspaceId: string }) {
           )}
         </div>
       </div>
+      </More>
     </>
   );
 }

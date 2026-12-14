@@ -1,3 +1,4 @@
+import More from "../../components/More";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import HowTo from "../../components/HowTo";
 import { launchpadApi, type Testimonial, type Venture } from "../../ipc/launchpad";
@@ -110,7 +111,7 @@ export default function Testimonials({ venture }: { venture: Venture }) {
           </>
         )}
       </Section>
-      <Section title="Add one you were given">
+      <More label="Add one you were given">
         <form className="lead-form" onSubmit={(e) => void add(e)}>
           <label>
             <span>Their words</span>
@@ -132,7 +133,7 @@ export default function Testimonials({ venture }: { venture: Venture }) {
             Save testimonial
           </button>
         </form>
-      </Section>
+      </More>
       {items === null ? (
         <p className="hint">Loading…</p>
       ) : items.length === 0 ? (

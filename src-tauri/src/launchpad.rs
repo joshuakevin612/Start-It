@@ -14,7 +14,7 @@ use startit_launchpad::venture::{self, Brief, BriefVersion, FieldChange, StaleIt
 use startit_launchpad::war_room::{self, Progress, Report};
 use startit_launchpad::growth::{self, Analytics, Item};
 use startit_launchpad::prospector::{self, Icp, Prospect};
-use startit_launchpad::{cofounder, crm, leads, testimonials};
+use startit_launchpad::{cofounder, crm, leads, mail, testimonials};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use tauri::ipc::Channel;
@@ -389,6 +389,14 @@ pub fn crm_add_note(app: S, lead_id: i64, note: String) -> Result<()> {
 #[tauri::command(async)]
 pub fn crm_events(app: S, lead_id: i64) -> Result<Vec<crm::LeadEvent>> {
     crm::events(&app.db, lead_id)
+}
+
+/// External action: the UI shows who and what, and asks before calling this.
+#[tauri::command]
+pub async fn crm_send(app: S<'_>, lead_id: i64, subject: String, body: String) -> Result<()> {
+    let account = mail::load()?.ok_or_else(|| Error::Invalid("connect your Gmail on the Keys page first".into()))?;
+    let result = mail::send(&app.db, &mail::Server::current(), &account, lead_id, &subject, &body).await;
+    log(&app, "crm.send", &lead_id.to_string(), result)
 }
 
 /// Destructive: the UI asks for confirmation first.

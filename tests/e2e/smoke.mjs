@@ -20,7 +20,7 @@ async function connect() {
   for (let i = 0; i < 600; i++) {
     try {
       const targets = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
-      const page = targets.find((t) => t.type === "page" && /localhost:1420|tauri.localhost/.test(t.url));
+      const page = targets.find((t) => t.type === "page" && /localhost:142[0-9]|tauri.localhost/.test(t.url));
       if (page && existsSync(database)) return page.webSocketDebuggerUrl;
     } catch {
       /* not up yet */
@@ -325,6 +325,7 @@ const taskId = (await agentState()).tasks[0].id;
 
 await click(".agents .tab button", "Bays");
 await fill("AI helper", "Custom");
+await page(`document.querySelectorAll(".agents details").forEach((d) => (d.open = true))`);
 await fill("Program to start", "./agent.ps1");
 await fill("Name for this Bay", "worker");
 await fill("First instruction", `please do task ${taskId}`);

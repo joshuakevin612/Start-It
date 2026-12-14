@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import Fold from "../../components/Fold";
 import HowTo from "../../components/HowTo";
+import More from "../../components/More";
 import { launchpadApi, type Analytics as Stats, type GrowthItem, type Venture } from "../../ipc/launchpad";
 import { useStore } from "../../store";
 import { Busy, useJob } from "./common";
@@ -46,11 +48,7 @@ function Items({ items, reload, doneLabel }: { items: GrowthItem[]; reload: () =
   return (
     <>
       {items.map((i) => (
-        <section key={i.id} className="lp-section growth-item">
-          <div className="lp-section-head">
-            <h3>{i.title}</h3>
-            <span className="hint">{STATUS[i.status]}</span>
-          </div>
+        <Fold key={i.id} className="growth-item" title={i.title} tag={<span className="hint">{STATUS[i.status]}</span>}>
           {i.source_check && <p className="hint">{CHECK[i.source_check]}. Source: {i.source_url}</p>}
           {editing?.id === i.id ? (
             <>
@@ -68,8 +66,11 @@ function Items({ items, reload, doneLabel }: { items: GrowthItem[]; reload: () =
                 <button onClick={() => void copy(`${i.title}\n\n${i.body}`)}>Copy</button>
                 <button onClick={() => setEditing({ id: i.id, title: i.title, body: i.body })}>Edit</button>
                 {i.status !== "approved" && <button onClick={() => void act(() => launchpadApi.growthStatus(i.id, "approved"))}>Approve</button>}
-                {i.status !== "rejected" && <button onClick={() => void act(() => launchpadApi.growthStatus(i.id, "rejected"))}>Not useful</button>}
                 {i.status !== "done" && <button onClick={() => void act(() => launchpadApi.growthStatus(i.id, "done"))}>{doneLabel}</button>}
+              </div>
+              <More label="Remove">
+                <div className="actions">
+                {i.status !== "rejected" && <button onClick={() => void act(() => launchpadApi.growthStatus(i.id, "rejected"))}>Not useful</button>}
                 <button
                   onClick={async () => {
                     if ((await ask(`Delete "${i.title}"? This cannot be undone.`, { confirmLabel: "Delete" })) !== null) await act(() => launchpadApi.growthDelete(i.id));
@@ -77,10 +78,11 @@ function Items({ items, reload, doneLabel }: { items: GrowthItem[]; reload: () =
                 >
                   Delete
                 </button>
-              </div>
+                </div>
+              </More>
             </>
           )}
-        </section>
+        </Fold>
       ))}
     </>
   );

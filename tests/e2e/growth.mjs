@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 const PORT = 9222;
 const database = join(process.env.APPDATA, "dev.startit.e2e", "startit.db");
 const targets = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
-const target = targets.find((t) => t.type === "page" && /localhost:1420|tauri.localhost/.test(t.url));
+const target = targets.find((t) => t.type === "page" && /localhost:142[0-9]|tauri.localhost/.test(t.url));
 if (!target || !existsSync(database)) throw new Error("start the app first");
 const socket = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((r) => (socket.onopen = r));

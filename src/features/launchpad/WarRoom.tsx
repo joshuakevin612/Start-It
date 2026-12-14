@@ -1,4 +1,6 @@
+import CountUp from "../../components/CountUp";
 import More from "../../components/More";
+import Tabs from "../../components/Tabs";
 import { useCallback, useEffect, useState } from "react";
 import { launchpadApi, type BriefState, type PersonaReport, type Venture, type WarProgress, type WarReport } from "../../ipc/launchpad";
 import HowTo from "../../components/HowTo";
@@ -9,32 +11,24 @@ import { Busy, List, ProviderNotice, Section, StaleBanner, useJob } from "./comm
 import { PERSONAS, timeAgo } from "./lib";
 
 
-function Persona({ label, blurb, r }: { label: string; blurb: string; r: PersonaReport }) {
+function Persona({ blurb, r }: { blurb: string; r: PersonaReport }) {
+  const lists = (
+    [
+      ["Strengths", r.strengths],
+      ["Weaknesses", r.weaknesses],
+      ["Risks", r.risks],
+      ["Blind spots", r.blind_spots],
+      ["Advice", r.recommendations],
+      ["Pivots", r.pivots],
+    ] as const
+  ).filter(([, items]) => items.length);
   return (
-    <div className="lp-card">
-      <div className="lp-section-head">
-        <h3>{label}</h3>
-        <span className="lp-score">{r.score}</span>
-      </div>
-      <small className="hint">{blurb}</small>
-      <p>{r.verdict}</p>
-      {(
-        [
-          ["Strengths", r.strengths],
-          ["Weaknesses", r.weaknesses],
-          ["Risks", r.risks],
-          ["Blind spots", r.blind_spots],
-          ["Recommendations", r.recommendations],
-          ["Pivots", r.pivots],
-        ] as const
-      ).map(([title, items]) =>
-        items.length ? (
-          <div key={title}>
-            <h4 className="lp-h4">{title}</h4>
-            <List items={items} />
-          </div>
-        ) : null,
-      )}
+    <div>
+      <p>
+        <span className="lp-score">{r.score}</span> {r.verdict}
+      </p>
+      <p className="hint">{blurb}</p>
+      <Tabs label="Details" tabs={lists.map(([title, items]) => ({ id: title, label: title, body: <List items={items} /> }))} />
     </div>
   );
 }
@@ -115,37 +109,29 @@ export default function WarRoom({ venture }: { venture: Venture }) {
         <>
           <Section title="Your score" aside={<span className="hint">report from {timeAgo(report.at)}</span>}>
             <div className="lp-liftoff">
-              <span className="lp-big">{report.liftoff_score}</span>
+              <span className="lp-big"><CountUp to={report.liftoff_score} /></span>
               <span>/ 100</span>
             </div>
-            <p className="hint">
-              The average of three reviewers. It is the AI's opinion of what you wrote, not a measure of the real market.
-            </p>
+            <p className="hint">An AI opinion of what you wrote, not a measure of the market.</p>
           </Section>
-          <Section title="Summary of all three reviews">
+          <Section title="Summary">
             <p>{report.synthesis.summary}</p>
-            {(
-              [
-                ["Critical blind spots", report.synthesis.critical_blind_spots],
-                ["Top risks", report.synthesis.top_risks],
-                ["Pivot recommendations", report.synthesis.pivot_recommendations],
-                ["Next actions", report.synthesis.next_actions],
-              ] as const
-            ).map(([t, items]) =>
-              items.length ? (
-                <div key={t}>
-                  <h4 className="lp-h4">{t}</h4>
-                  <List items={items} />
-                </div>
-              ) : null,
-            )}
+            <Tabs
+              label="Summary"
+              tabs={(
+                [
+                  ["Next actions", report.synthesis.next_actions],
+                  ["Top risks", report.synthesis.top_risks],
+                  ["Blind spots", report.synthesis.critical_blind_spots],
+                  ["Pivots", report.synthesis.pivot_recommendations],
+                ] as const
+              )
+                .filter(([, items]) => items.length)
+                .map(([title, items]) => ({ id: title, label: title, body: <List items={items} /> }))}
+            />
           </Section>
           <More label="What each reviewer said">
-            <div className="lp-grid">
-            {PERSONAS.map((p) => (
-              <Persona key={p.key} label={p.label} blurb={p.blurb} r={report[p.key]} />
-            ))}
-          </div>
+            <Tabs label="Reviewers" tabs={PERSONAS.map((p) => ({ id: p.key, label: p.label, body: <Persona key={p.key} blurb={p.blurb} r={report[p.key]} /> }))} />
           </More>
                   </>
       )}

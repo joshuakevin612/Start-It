@@ -88,7 +88,6 @@ export default function Leads({ venture }: { venture: Venture }) {
           "Click “Save the list as a spreadsheet” to get a CSV file you can open in Excel.",
         ]}
       />
-      <p className="hint">Checking downloads new sign-ups from your private storage on Vercel and then deletes the copies there, so after that they live only on this computer.</p>
       {adding && (
         <form className="lp-section lead-form" onSubmit={(e) => void add(e)}>
           <label>

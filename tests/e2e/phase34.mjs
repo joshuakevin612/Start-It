@@ -22,7 +22,7 @@ async function connect() {
   for (let i = 0; i < 600; i++) {
     try {
       const targets = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
-      const page = targets.find((t) => t.type === "page" && /localhost:1420|tauri.localhost/.test(t.url));
+      const page = targets.find((t) => t.type === "page" && /localhost:142[0-9]|tauri.localhost/.test(t.url));
       if (page && existsSync(database)) return page.webSocketDebuggerUrl;
     } catch {
       /* not up yet */
@@ -371,7 +371,7 @@ const taskRow = (title) => query("SELECT id,status,assignee FROM tasks WHERE wor
 await step("Board", async () => {
   const before = problems.length;
   await rail("Board");
-  await until(sees("New task"), "board");
+  await until(sees("What needs doing"), "board");
   await setText(field(".dv", "What needs doing"), taskTitle);
   await click(".dv button", "Add this task");
   await until(sees(taskTitle), "new card");
@@ -387,6 +387,7 @@ await step("Board", async () => {
 
   // A task assigned to an agent has no move buttons and the backend refuses a move.
   await setText(field(".dv", "What needs doing"), agentTitle);
+  await page(`document.querySelectorAll(".dv details").forEach((d) => (d.open = true))`);
   await setText(field(".dv", "Given to"), "worker");
   await click(".dv button", "Add this task");
   await until(sees(agentTitle), "agent card");
@@ -400,6 +401,7 @@ await step("Board", async () => {
   // The error is shown to the user: reassign a user task behind the page's back, then click its stale button.
   const staleTitle = `Stale ${Date.now()}`;
   await setText(field(".dv", "What needs doing"), staleTitle);
+  await page(`document.querySelectorAll(".dv details").forEach((d) => (d.open = true))`);
   await setText(field(".dv", "Given to"), "user");
   await click(".dv button", "Add this task");
   await until(sees(staleTitle), "stale card");
@@ -443,9 +445,10 @@ const columnOf = (title) => page(`${article(title)}?.closest(".dv-col").getAttri
 await step("Board drag and drop", async () => {
   const before = problems.length;
   await rail("Board");
-  await until(sees("New task"), "board");
+  await until(sees("What needs doing"), "board");
   const dragTitle = `Drag me ${Date.now()}`;
   await setText(field(".dv", "What needs doing"), dragTitle);
+  await page(`document.querySelectorAll(".dv details").forEach((d) => (d.open = true))`);
   await setText(field(".dv", "Given to"), "user");
   await click(".dv button", "Add this task");
   await until(sees(dragTitle), "drag card");
@@ -486,8 +489,8 @@ await step("Board drag and drop", async () => {
 await step("Dashboard", async () => {
   const before = problems.length;
   await rail("Dashboard");
-  await until(sees("Versions saved on this branch"), "dashboard");
-  const shown = await page(`[...document.querySelectorAll(".dv-tile")].find((t) => t.textContent.includes("Versions saved on this branch")).querySelector("b").textContent`);
+  await until(sees("versions saved"), "dashboard");
+  const shown = await page(`[...document.querySelectorAll(".dv-tile")].find((t) => t.textContent.includes("versions saved")).querySelector("b").textContent`);
   check(Number(shown.replace(/,/g, "")) === commitCount, `Dashboard: shows the repository's real commit count (${commitCount})`);
   check(await page(sees("Fix greeting to take a name")), "Dashboard: shows the latest commit");
   noProblemsSince(before, "Dashboard");
@@ -522,6 +525,7 @@ await step("Tests", async () => {
 
 await step("AI review", async () => {
   const before = problems.length;
+  await click(".seg-bar button", "AI review");
   await click(".dv button", "Start the review");
   await confirmDialog();
   await until(sees("Trim result is not validated"), "review findings", 30);
@@ -530,6 +534,7 @@ await step("AI review", async () => {
   const sent = callsOf("review").at(-1)?.user ?? "";
   check(sent.includes("trim()") && sent.includes("<diff>"), "AI review: the working diff was what the model received");
   const tasksBefore = query("SELECT COUNT(*) AS n FROM tasks WHERE workspace_id=?", workspaceId)[0].n;
+  await click(".dv-finding summary", "Trim result");
   await click(".dv-finding button", "Turn this into a Board task");
   await untilTrue(() => query("SELECT COUNT(*) AS n FROM tasks WHERE workspace_id=?", workspaceId)[0].n === tasksBefore + 1, "task from finding");
   check(true, "AI review: a finding becomes a Board task");
@@ -628,7 +633,7 @@ await step("Test auto-run", async () => {
   const autoBefore = runs().filter((r) => r.trigger === "commit").length;
   await page(`${box}.click()`);
   await untilTrue(() => setting() === "1", "auto on (DB)");
-  await until(sees("Versions saved before you turned this on are not tested"), "auto-run hint");
+  await until(`${box}.checked`, "auto-run on");
   check(await page(`${box}.checked`), "Test auto-run: the box is on in the UI and stored (DB)");
   await sleep(7000);
   check(runs().filter((r) => r.trigger === "commit").length === autoBefore, "Test auto-run: existing commits are not tested when auto-run is turned on");
@@ -700,6 +705,7 @@ await step("War Room", async () => {
   await click(".lp button", "Review my idea");
     await until(`!!document.querySelector(".lp-big")`, "score", 40);
   const expected = Math.round((SCORES.Skeptic + SCORES.Champion + SCORES.Operator) / 3);
+  await until(`Number(document.querySelector(".lp-big").textContent) === ${expected}`, "score to finish counting", 5).catch(() => {});
   const shown = await page(`document.querySelector(".lp-big").textContent`);
   check(Number(shown) === expected, `War Room: Liftoff Score is the rounded mean of the persona scores (${expected})`);
   const report = query("SELECT liftoff_score,brief_version FROM war_room_reports WHERE venture_id=?", ventureId);
@@ -956,7 +962,7 @@ await step("Keys page", async () => {
 
   // A local model needs no key and can be added right here.
   await click('[aria-label="Add an AI account"] button', "On this computer");
-  const card = `[...document.querySelectorAll("section.keys-card")].find((s) => s.textContent.includes("Not saved yet"))`;
+  const card = `[...document.querySelectorAll(".keys-card")].find((s) => s.textContent.includes("Not saved yet"))`;
   const input = (label) => `[...${card}.querySelectorAll("label")].find((l) => l.textContent.trim().startsWith(${JSON.stringify(label)})).querySelector("input")`;
   await setText(input("Name"), "E2E keys local");
   await setText(input("Model"), "e2e-keys-model");
@@ -964,7 +970,7 @@ await step("Keys page", async () => {
   await untilTrue(async () => (await ipc("provider_list")).some((p) => p.label === "E2E keys local"), "local provider saved");
   const saved = (await ipc("provider_list")).find((p) => p.label === "E2E keys local");
   check(saved.kind === "openai_compatible" && saved.has_key === false && saved.model === "e2e-keys-model", "Keys: a local provider is added without a key");
-  await until(`!!document.querySelector('section[aria-label="E2E keys local"]') && document.querySelector('section[aria-label="E2E keys local"]').textContent.includes("Ready ✓")`, "ready status");
+  await until(`!!document.querySelector('[aria-label="E2E keys local"]') && document.querySelector('[aria-label="E2E keys local"]').textContent.includes("Ready ✓")`, "ready status");
   check(true, "Keys: the local provider shows as ready");
   check(query("SELECT COUNT(*) AS n FROM audit_events WHERE action='provider.save' AND target='E2E keys local'")[0].n >= 1, "Keys: saving the provider is audited");
 
@@ -977,7 +983,8 @@ await step("Keys page", async () => {
   }
   check(JSON.stringify(await ipc("provider_list")).includes("api_key") === false && !JSON.stringify(await ipc("keys_status")).toLowerCase().includes("token\":\""), "Keys: status never contains a key");
 
-  await click('section[aria-label="E2E keys local"] button', "Remove");
+  await page(`document.querySelectorAll("main details").forEach((d) => (d.open = true))`);
+  await click('[aria-label="E2E keys local"] button', "Remove");
   await confirmDialog();
   await untilTrue(async () => !(await ipc("provider_list")).some((p) => p.label === "E2E keys local"), "provider removed");
   check(query("SELECT COUNT(*) AS n FROM audit_events WHERE action='key.remove'")[0].n >= 1, "Keys: removing is audited (key.remove)");
@@ -1015,11 +1022,18 @@ await step("Close to tray setting", async () => {
 // Plain-language help: every page explains itself, and Start here is computed from real state.
 const SCREENS = process.env.STARTIT_SCREENS ?? join(tmpdir(), "startit-e2e-screens");
 mkdirSync(SCREENS, { recursive: true });
+// Every screen is saved in both themes, so colour changes can be looked at side by side.
 const shoot = async (name) => {
-  await sleep(600);
-  const shot = await send("Page.captureScreenshot", { format: "png" });
-  writeFileSync(join(SCREENS, `${name}.png`), Buffer.from(shot.result.data, "base64"));
-  console.log(`     screenshot: ${join(SCREENS, `${name}.png`)}`);
+  const was = await page(`document.documentElement.dataset.theme`);
+  for (const theme of ["light", "dark"]) {
+    await page(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+    await sleep(900);
+    const shot = await send("Page.captureScreenshot", { format: "png" });
+    const file = join(SCREENS, `${name}-${theme}.png`);
+    writeFileSync(file, Buffer.from(shot.result.data, "base64"));
+    console.log(`     screenshot: ${file}`);
+  }
+  await page(`document.documentElement.dataset.theme = ${JSON.stringify(was)}`);
 };
 
 await step("Every page has a help box", async () => {

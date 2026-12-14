@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import HowTo from "../../components/HowTo";
+import Fold from "../../components/Fold";
+import More from "../../components/More";
 import Term from "../../components/Term";
+import Tabs from "../../components/Tabs";
 import { devopsApi, type Review, type ReviewScope, type TestRun } from "../../ipc/devops";
 import { useStore } from "../../store";
 import { useAct, usePoll } from "./hooks";
@@ -33,24 +36,8 @@ export default function Tests({ workspaceId }: { workspaceId: string }) {
   if (!data) return <p className="hint">Loading…</p>;
   const running = data.running;
 
-  return (
+  const runs = (
     <>
-      <h2>Tests</h2>
-      <HowTo
-        id="tests"
-        what={
-          <>
-            Checks that your project still works. You give StartIt a <Term k="verify">test command</Term> (one line that runs your project's checks); StartIt runs it and keeps every result. It also uses the same check to prove that work done by AI helpers is really finished.
-          </>
-        }
-        steps={[
-          "Type your test command below (for many projects it is “npm test”) and click “Save this command”. Not sure? Ask the Assistant, or the person who built the project.",
-          "Click “Run the tests now”. The result appears under “Results”, marked as passed or failed.",
-          "Click “Show output” on a result to see exactly what the check said.",
-          "Optionally tick “Run the tests after every saved version” to check automatically.",
-          "Further down, “AI code review” asks an AI to read your recent changes and point out possible problems.",
-        ]}
-      />
       <form
         className="agent-form"
         onSubmit={(e) => {
@@ -59,7 +46,7 @@ export default function Tests({ workspaceId }: { workspaceId: string }) {
         }}
       >
         <label className="wide">
-          Test command (the line that checks your project)
+          Test command
           <input placeholder="npm test" value={command} onChange={(e) => setCommand(e.target.value)} />
         </label>
         <button disabled={command.trim() === data.verify_command}>Save this command</button>
@@ -90,15 +77,13 @@ export default function Tests({ workspaceId }: { workspaceId: string }) {
             disabled={!data.is_repo}
             onChange={(e) => void act(() => devopsApi.setAutoTests(workspaceId, e.target.checked))}
           />
-          Run the tests after every saved version
+          Run after every saved version
         </label>
       </div>
-      {data.auto && <p className="hint">Works while StartIt is running, even in the tray. Versions saved before you turned this on are not tested.</p>}
-      {!data.is_repo && <p className="hint">Automatic runs need the Git page to be set up with at least one saved version.</p>}
+      {!data.is_repo && <p className="hint">To run automatically, save a first version on the Git page.</p>}
 
-      <h2>Results</h2>
       {data.history.length === 0 ? (
-        <p className="hint">No tests have been run yet. Save a test command above, then click “Run the tests now”.</p>
+        <p className="hint">No results yet.</p>
       ) : (
         <table>
           <thead>
@@ -118,11 +103,44 @@ export default function Tests({ workspaceId }: { workspaceId: string }) {
         </table>
       )}
 
-      <ReviewPanel
-        workspaceId={workspaceId}
-        reviews={reviews.data}
-        refresh={reviews.reload}
-        confirmLarge={async () => (await ask("This sends a copy of your recent changes to your AI company so it can review them. Passwords and keys are blanked out first. Continue?", { confirmLabel: "Send for review" })) !== null}
+    </>
+  );
+
+  return (
+    <>
+      <h2>Tests</h2>
+      <HowTo
+        id="tests"
+        what={
+          <>
+            Checks that your project still works. You give StartIt a <Term k="verify">test command</Term> (one line that runs your project's checks); StartIt runs it and keeps every result. It also uses the same check to prove that work done by AI helpers is really finished.
+          </>
+        }
+        steps={[
+          "Type your test command below (for many projects it is “npm test”) and click “Save this command”. Not sure? Ask the Assistant, or the person who built the project.",
+          "Click “Run the tests now”. The result appears under “Results”, marked as passed or failed.",
+          "Click “Show output” on a result to see exactly what the check said.",
+          "Optionally tick “Run the tests after every saved version” to check automatically.",
+          "Further down, “AI code review” asks an AI to read your recent changes and point out possible problems.",
+        ]}
+      />
+      <Tabs
+        label="Tests"
+        tabs={[
+          { id: "runs", label: "Test runs", body: runs },
+          {
+            id: "review",
+            label: "AI review",
+            body: (
+              <ReviewPanel
+                workspaceId={workspaceId}
+                reviews={reviews.data}
+                refresh={reviews.reload}
+                confirmLarge={async () => (await ask("This sends a copy of your recent changes to your AI company so it can review them. Passwords and keys are blanked out first. Continue?", { confirmLabel: "Send for review" })) !== null}
+              />
+            ),
+          },
+        ]}
       />
     </>
   );
@@ -193,13 +211,32 @@ function ReviewPanel({
     }
   }
 
+  const one = (r: Review) => (
+    <section key={r.id} className="dv-review">
+      <p>{r.summary}</p>
+      <div className="hint">{when(r.at)}</div>
+      {r.findings.length === 0 && <p className="hint">Nothing to point out.</p>}
+      {r.findings.map((f, i) => (
+        <Fold key={i} className={`dv-finding ${f.severity}`} title={f.title} tag={<span className={`dv-badge sev-${f.severity}`}>{f.severity}</span>}>
+          {f.detail && <p>{f.detail}</p>}
+          {f.suggestion && <p className="hint">Fix: {f.suggestion}</p>}
+          <div className="actions">
+            <button onClick={() => void toTask(r, i)}>Turn this into a Board task</button>
+            {f.file && (
+              <button className="link" onClick={() => void openFile(f.file, f.line ?? undefined)} title="Open this file in the editor">
+                {f.file}
+                {f.line ? `:${f.line}` : ""}
+              </button>
+            )}
+          </div>
+        </Fold>
+      ))}
+    </section>
+  );
+
   return (
     <>
-      <h2>AI code review</h2>
-      <p className="hint">
-        Sends your changes (<Term k="diff">what changed</Term>), with passwords and keys blanked out and shortened to about 60,000 characters, to your AI company, and lists possible problems.
-        The AI can be wrong: treat its findings as hints to check, not facts.
-      </p>
+      <p className="hint">The AI reads your changes and lists possible problems. Passwords and keys are blanked out. It can be wrong.</p>
       <div className="dv-row">
         <select aria-label="What the AI should review" value={scope} disabled={!!request} onChange={(e) => setScope(e.target.value as ReviewScope)} style={{ width: "auto" }}>
           {SCOPES.map((s) => (
@@ -219,36 +256,9 @@ function ReviewPanel({
           </button>
         )}
       </div>
-      {reviews?.length === 0 && <p className="hint">No review yet. Choose what to review and click “Start the review”. It needs an AI key on the Keys page.</p>}
-      {reviews?.map((r) => (
-        <section key={r.id} className="dv-review">
-          <div className="hint">
-            {SCOPES.find((s) => s.id === r.scope)?.label} · {when(r.at)}
-          </div>
-          <p>{r.summary}</p>
-          {r.findings.length === 0 && <p className="hint">The AI found nothing to point out.</p>}
-          {r.findings.map((f, i) => (
-            <div key={i} className={`dv-finding ${f.severity}`}>
-              <div>
-                <span className={`dv-badge sev-${f.severity}`}>{f.severity}</span> <b>{f.title}</b>
-              </div>
-              <div className="hint">
-                {f.file ? (
-                  <button className="link" onClick={() => void openFile(f.file, f.line ?? undefined)} title="Open this file in the editor">
-                    {f.file}
-                    {f.line ? `:${f.line}` : ""}
-                  </button>
-                ) : (
-                  "no file named"
-                )}
-              </div>
-              {f.detail && <div>{f.detail}</div>}
-              {f.suggestion && <div className="hint">Suggestion: {f.suggestion}</div>}
-              <button onClick={() => void toTask(r, i)}>Turn this into a Board task</button>
-            </div>
-          ))}
-        </section>
-      ))}
+      {reviews?.length === 0 && <p className="hint">No review yet.</p>}
+      {reviews && reviews.length > 0 && one(reviews[0])}
+      {reviews && reviews.length > 1 && <More label="Earlier reviews">{reviews.slice(1).map(one)}</More>}
     </>
   );
 }

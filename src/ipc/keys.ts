@@ -10,6 +10,9 @@ export const keysApi = {
   /** Opens a page in the user's browser. Rust refuses anything that is not on its list of sites. */
   openHelp: (url: string) => invoke<void>("open_help_link", { url }),
   status: () => invoke<KeysStatus>("keys_status"),
+  gmailAddress: () => invoke<string | null>("gmail_status"),
+  gmailSave: (address: string, password: string) => invoke<void>("gmail_save", { address, password }),
+  gmailRemove: () => invoke<void>("gmail_remove"),
   blobStatus: (ventureId: string) => invoke<ServiceKey>("blob_key_status", { ventureId }),
   blobSave: (ventureId: string, token: string) => invoke<string>("blob_token_save", { ventureId, token }),
   blobDelete: (ventureId: string) => invoke<void>("blob_token_delete", { ventureId }),

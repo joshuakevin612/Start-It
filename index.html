@@ -7,7 +7,15 @@
     <title>StartIt</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Shown the instant the window opens, until the app's own opening animation takes over. -->
+    <div id="root">
+      <div style="position:fixed;inset:0;display:grid;place-items:center;background:#060b24">
+        <svg width="96" height="96" viewBox="0 0 24 24" aria-label="StartIt is starting" style="animation:boot 1.2s ease-in-out infinite alternate">
+          <path fill="#62dcf2" d="M12 2l2.6 6.9L22 9.3l-5.8 4.6 2 7.1L12 17l-6.2 4 2-7.1L2 9.3l7.4-.4z" />
+        </svg>
+        <style>@keyframes boot { from { transform: scale(0.85); opacity: 0.5 } to { transform: scale(1); opacity: 1 } }</style>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

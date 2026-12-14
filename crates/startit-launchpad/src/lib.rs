@@ -7,6 +7,7 @@ pub mod growth;
 pub mod landing;
 pub mod leads;
 pub mod llm;
+pub mod mail;
 pub mod moodboard;
 pub mod prospector;
 pub mod render;

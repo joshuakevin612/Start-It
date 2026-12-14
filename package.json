@@ -11,6 +11,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
     "@fontsource/pixelify-sans": "^5.3.1",
     "@monaco-editor/react": "^4.7.0",
     "@tauri-apps/api": "^2.13.0",

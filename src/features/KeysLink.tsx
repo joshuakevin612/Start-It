@@ -5,10 +5,9 @@ export default function KeysLink({ what, children }: { what: string; children?: 
   return (
     <div className="keys-link">
       <p className="hint">
-        {children ?? `${what} is not added yet.`} All keys and accounts are added in one place: the Keys page, with step-by-step
-        directions.
+        {children ?? `${what} is not added yet.`} The Keys page shows how.
       </p>
-      <button className="primary" onClick={() => goTo("keys")}>
+      <button onClick={() => goTo("keys")}>
         Add it on the Keys page
       </button>
     </div>

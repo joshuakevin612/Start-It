@@ -5,6 +5,9 @@ import "@fontsource/pixelify-sans/700.css";
 import "./styles.css";
 import "./design.css";
 import "./starry.css";
+import "@fontsource-variable/nunito";
+import "./polish.css";
+import "./motion.css";
 import { initFx } from "./fx";
 
 initFx();

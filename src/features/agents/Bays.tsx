@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api, type AgentSpec, type Bay } from "../../ipc";
 import { PRESETS } from "../../lib/agents";
+import More from "../../components/More";
 import HowTo from "../../components/HowTo";
 import Term from "../../components/Term";
 import { useStore } from "../../store";
@@ -66,6 +67,10 @@ export default function Bays({ workspaceId, bays, theme, visible, reload }: Prop
         />
         <form className="agent-form" onSubmit={openBay}>
           <SpecPicker spec={spec} onChange={setSpec} />
+          <button className="primary" disabled={busy || !spec.command.trim()}>
+            Open a Bay
+          </button>
+          <More label="Bay options">
           <label>
             Name for this Bay (optional)
             <input value={name} onChange={(e) => setName(e.target.value)} />
@@ -74,13 +79,12 @@ export default function Bays({ workspaceId, bays, theme, visible, reload }: Prop
             First instruction (optional)
             <input value={prompt} onChange={(e) => setPrompt(e.target.value)} />
           </label>
-          <button className="primary" disabled={busy || !spec.command.trim()}>
-            Open a Bay
-          </button>
+          </More>
         </form>
+        <More label="Start a whole team">
         <div className="agent-form">
           <label className="wide">
-            Goal for the team: one Lead (plans), {makers} Maker{makers > 1 ? "s" : ""} (build) and a Critic (checks), all using the AI helper chosen above
+            Goal for the team
             <input value={goal} onChange={(e) => setGoal(e.target.value)} />
           </label>
           <label>
@@ -91,8 +95,9 @@ export default function Bays({ workspaceId, bays, theme, visible, reload }: Prop
             Start the Squad
           </button>
         </div>
+        </More>
       </div>
-      {bays.length === 0 && <p className="hint pad">No Bay is open yet. Choose an AI helper above and click “Open a Bay”.</p>}
+      {bays.length === 0 && <p className="hint pad">No Bay is open yet.</p>}
       <div className="bay-grid" hidden={bays.length === 0}>
         {bays.map((bay) => (
           <section key={bay.id} className="bay">

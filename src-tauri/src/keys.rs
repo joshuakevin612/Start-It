@@ -9,7 +9,7 @@ use startit_core::{audit, links, secrets, Error, Result};
 use startit_devops::linkedin::{self, LinkedIn};
 use startit_devops::vercel::{self, Vercel};
 use startit_launchpad::blob::{self, BlobClient};
-use startit_launchpad::venture;
+use startit_launchpad::{mail, venture};
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
@@ -78,6 +78,26 @@ pub fn keys_status(app: S) -> Result<KeysStatus> {
             auto_store: None,
         },
     })
+}
+
+/// The Gmail address StartIt sends from, if one is set up. The password is never returned.
+#[tauri::command(async)]
+pub fn gmail_status() -> Result<Option<String>> {
+    Ok(mail::load()?.map(|a| a.address))
+}
+
+/// Signs in to Gmail first, so only a password that works is kept.
+#[tauri::command]
+pub async fn gmail_save(app: S<'_>, address: String, password: String) -> Result<()> {
+    let account = mail::Account::new(&address, &password)?;
+    audit::logged(&app.db, &Actor::User, "gmail.check", "sign in", mail::check(&mail::Server::current(), &account).await)?;
+    mail::save(&account)?;
+    audit::record(&app.db, &Actor::User, "key.save", "Gmail", "ok")
+}
+
+#[tauri::command(async)]
+pub fn gmail_remove(app: S) -> Result<()> {
+    audit::logged(&app.db, &Actor::User, "key.remove", "Gmail", mail::delete())
 }
 
 #[tauri::command(async)]

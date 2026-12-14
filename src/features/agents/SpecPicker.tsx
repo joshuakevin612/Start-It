@@ -1,3 +1,4 @@
+import More from "../../components/More";
 import type { AgentSpec } from "../../ipc";
 import { PRESETS } from "../../lib/agents";
 
@@ -16,6 +17,7 @@ export default function SpecPicker({ spec, onChange }: { spec: AgentSpec; onChan
           ))}
         </select>
       </label>
+      <More label="Program settings">
       <label>
         Program to start (its command)
         <input value={spec.command} onChange={(e) => onChange({ ...spec, command: e.target.value })} />
@@ -26,6 +28,7 @@ export default function SpecPicker({ spec, onChange }: { spec: AgentSpec; onChan
           <input value={spec.ready_text} onChange={(e) => onChange({ ...spec, ready_text: e.target.value })} />
         </label>
       )}
+      </More>
     </>
   );
 }
