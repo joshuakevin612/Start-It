@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { plainError } from "../lib/errors";
-import "./components.css";
 
 /** An error as one plain sentence, with the original text one click away. */
 export default function ErrorLine({ error }: { error: unknown }) {

@@ -80,6 +80,8 @@ pub struct Message {
 
 #[derive(Debug, Clone)]
 pub struct ChatRequest {
+    /// What this is for, in plain words ("Write your website"). Shown in the list of AI requests.
+    pub purpose: &'static str,
     pub system: String,
     pub messages: Vec<Message>,
     pub max_tokens: u32,
@@ -190,7 +192,11 @@ pub fn delete_provider(db: &Db, id: &str) -> Result<()> {
 
 #[derive(Debug, Serialize)]
 pub struct Call {
+    pub id: i64,
     pub at: i64,
+    pub purpose: String,
+    /// The name of the AI account that answered; empty when it was removed since.
+    pub provider: String,
     pub model: String,
     pub latency_ms: i64,
     pub input_tokens: Option<i64>,
@@ -202,18 +208,21 @@ pub struct Call {
 pub fn recent_calls(db: &Db, limit: u32) -> Result<Vec<Call>> {
     let conn = db.conn();
     let mut stmt = conn.prepare(
-        "SELECT at,model,latency_ms,input_tokens,output_tokens,cost_estimate,error
-         FROM model_calls ORDER BY id DESC LIMIT ?1",
+        "SELECT c.id,c.at,c.purpose,coalesce(p.label,''),c.model,c.latency_ms,c.input_tokens,c.output_tokens,c.cost_estimate,c.error
+         FROM model_calls c LEFT JOIN providers p ON p.id=c.provider_id ORDER BY c.id DESC LIMIT ?1",
     )?;
     let rows = stmt.query_map([limit], |r| {
         Ok(Call {
-            at: r.get(0)?,
-            model: r.get(1)?,
-            latency_ms: r.get(2)?,
-            input_tokens: r.get(3)?,
-            output_tokens: r.get(4)?,
-            cost_estimate: r.get(5)?,
-            error: r.get(6)?,
+            id: r.get(0)?,
+            at: r.get(1)?,
+            purpose: r.get(2)?,
+            provider: r.get(3)?,
+            model: r.get(4)?,
+            latency_ms: r.get(5)?,
+            input_tokens: r.get(6)?,
+            output_tokens: r.get(7)?,
+            cost_estimate: r.get(8)?,
+            error: r.get(9)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -226,10 +235,10 @@ fn cost(p: &Provider, u: &Usage) -> Option<f64> {
     )
 }
 
-fn log_call(db: &Db, p: &Provider, started: Instant, usage: &Usage, error: Option<&str>) -> Result<()> {
+fn log_call(db: &Db, p: &Provider, purpose: &str, started: Instant, usage: &Usage, error: Option<&str>) -> Result<()> {
     db.conn().execute(
-        "INSERT INTO model_calls(at,provider_id,model,latency_ms,input_tokens,output_tokens,cost_estimate,error)
-         VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+        "INSERT INTO model_calls(at,provider_id,model,latency_ms,input_tokens,output_tokens,cost_estimate,error,purpose)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
         params![
             now_ms(),
             p.id,
@@ -238,7 +247,8 @@ fn log_call(db: &Db, p: &Provider, started: Instant, usage: &Usage, error: Optio
             usage.input_tokens.map(|v| v as i64),
             usage.output_tokens.map(|v| v as i64),
             cost(p, usage),
-            error
+            error,
+            purpose
         ],
     )?;
     Ok(())
@@ -275,7 +285,7 @@ pub async fn chat(
             };
             match result {
                 Ok(truncated) => {
-                    log_call(db, p, started, &usage, None)?;
+                    log_call(db, p, req.purpose, started, &usage, None)?;
                     emit(Event::Done {
                         input_tokens: usage.input_tokens,
                         output_tokens: usage.output_tokens,
@@ -284,7 +294,7 @@ pub async fn chat(
                     return Ok(Outcome { text, model: p.model.clone() });
                 }
                 Err(f) => {
-                    log_call(db, p, started, &usage, Some(&f.message))?;
+                    log_call(db, p, req.purpose, started, &usage, Some(&f.message))?;
                     let refused = matches!(f.status, Some(401 | 403 | 429));
                     if refused && !on_backup && text.is_empty() {
                         let backup = crate::secrets::backup_id(&p.id);

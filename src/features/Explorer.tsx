@@ -1,3 +1,4 @@
+import { FilePlus, FolderOpen, FolderPlus, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import HowTo from "../components/HowTo";
 import { NeedFolder } from "../components/EmptyState";
@@ -76,7 +77,7 @@ export default function Explorer() {
   if (!workspace)
     return (
       <>
-        <header className="panel-header">Files</header>
+        <header className="panel-header"><span>Files</span></header>
         <div className="panel-body">
           <HowTo
             id="files"
@@ -110,20 +111,26 @@ export default function Explorer() {
       <header className="panel-header">
         <span title={workspace.root}>{baseName(workspace.root)}</span>
         <span className="actions">
-          <button onClick={() => void create("file")} title="Create a new empty file">New file</button>
-          <button onClick={() => void create("folder")} title="Create a new folder">New folder</button>
-          <button onClick={() => void refresh()} title="Reload the list of files" aria-label="Reload the list of files">
-            ↻
+          <button className="icon" onClick={() => void create("file")} title="New file" aria-label="New file">
+            <FilePlus size={16} strokeWidth={1.6} />
           </button>
-          <button onClick={() => void openFolder()} title="Choose a different project folder">Change folder</button>
+          <button className="icon" onClick={() => void create("folder")} title="New folder" aria-label="New folder">
+            <FolderPlus size={16} strokeWidth={1.6} />
+          </button>
+          <button className="icon" onClick={() => void refresh()} title="Look for new files" aria-label="Look for new files">
+            <RotateCw size={15} strokeWidth={1.6} />
+          </button>
+          <button className="icon" onClick={() => void openFolder()} title="Open a different folder" aria-label="Open a different folder">
+            <FolderOpen size={16} strokeWidth={1.6} />
+          </button>
         </span>
-      </header>
-      <div className="panel-body">
         <HowTo
           id="files"
           what="Your project's files, shown as a list of folders. Click a file to open it in the editor."
-          steps={["Click a folder to open it, then click a file to edit it.", "Press Ctrl+S to save your changes. A dot next to the file name means it has unsaved changes.", "Use “New file” or “New folder” above to add something. The pencil next to a name renames it, and the × moves it to the Recycle Bin."]}
+          steps={["Click a folder to open it, then click a file to edit it.", "Press Ctrl+S to save your changes. A dot next to the file name means it has unsaved changes.", "The buttons at the top add a file or a folder. Point at a name to rename it or move it to the Recycle Bin."]}
         />
+      </header>
+      <div className="panel-body">
         <Folder key={workspace.id} path="" depth={0} />
       </div>
     </>

@@ -1,6 +1,5 @@
 import { useId, type ReactNode } from "react";
 import { GLOSSARY, type GlossaryKey } from "../lib/glossary";
-import "./components.css";
 
 /** A word with a dotted underline that explains itself on hover or keyboard focus. */
 export default function Term({ k, tip, children }: { k?: GlossaryKey; tip?: string; children: ReactNode }) {

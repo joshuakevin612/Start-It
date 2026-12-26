@@ -5,7 +5,8 @@ import { launchpadApi, type Counted, type DesignProfile } from "../../ipc/launch
 import HowTo from "../../components/HowTo";
 import Term from "../../components/Term";
 import { useStore } from "../../store";
-import { Busy, List, ProviderNotice, Section, useJob } from "./common";
+import PageBar from "../journey/PageBar";
+import { Busy, ProviderNotice, useJob } from "./common";
 import { readableOn, roleList, splitUrls } from "./lib";
 
 function Chips({ items, empty }: { items: Counted[]; empty: string }) {
@@ -32,37 +33,35 @@ function Detail({ p, onChange }: { p: DesignProfile; onChange: () => Promise<voi
     const r = await job.run((rid) => launchpadApi.refineProfile(p.id, instruction, rid));
     if (r) {
       setInstruction("");
-      say("Design settings updated");
+      say("Design updated");
       await onChange();
     }
   }
   async function rename() {
-    const name = await ask(`New name for "${p.name}"`, { input: true, confirmLabel: "Rename this look" });
+    const name = await ask(`New name for "${p.name}"`, { input: true, confirmLabel: "Rename" });
     if (name?.trim()) await launchpadApi.renameProfile(p.id, name).then(onChange, fail);
   }
   async function remove() {
-    if ((await ask(`Delete the look "${p.name}"? Landing pages that use it go back to the default look.`, { confirmLabel: "Delete this look" })) === null) return;
+    if ((await ask(`Delete “${p.name}”? Websites that use it go back to the standard design.`, { confirmLabel: "Delete" })) === null) return;
     await launchpadApi.deleteProfile(p.id).then(onChange, fail);
   }
 
   return (
-    <div className="lp-card">
-      <div className="lp-section-head">
-        <h3>{p.name}</h3>
+    <div className="look-detail">
+      <header className="panel-head">
+        <h2>{p.name}</h2>
         <div className="actions">
-          <button onClick={() => void rename()}>Rename</button>
-          <button onClick={() => void remove()}>Delete this look</button>
+          <button className="plain" onClick={() => void rename()}>Rename</button>
+          <button className="plain danger" onClick={() => void remove()}>Delete</button>
         </div>
-      </div>
-      <h4 className="lp-h4">Colors</h4>
+      </header>
       <div className="lp-swatches">
         {t.colors.map((c) => (
           <div key={c.value} className="lp-swatch" style={{ background: c.value, color: readableOn(c.value) ?? "#000" }} title={`${c.value}, used ${c.count} times`}>
             {c.value}
-            <small>×{c.count}</small>
           </div>
         ))}
-        {!t.colors.length && <p className="hint">No colors were found in the site's style code.</p>}
+        {!t.colors.length && <p className="hint">No colors were found on that website.</p>}
       </div>
       {codeMode && (
       <More label="Technical details">
@@ -108,19 +107,24 @@ function Detail({ p, onChange }: { p: DesignProfile; onChange: () => Promise<voi
       )}
       </More>
       )}
-      <h4 className="lp-h4">Design notes</h4>
-      {p.notes ? <p className="lp-notes">{p.notes}</p> : <p className="hint">No notes: no AI key was available when this was analysed. Add one on the Keys page and refine again.</p>}
-      <h4 className="lp-h4">Websites it came from</h4>
-      <List items={p.sources.map((s) => s.title || s.final_url)} />
-      <h4 className="lp-h4">Adjust it with words</h4>
+      {t.fonts.length > 0 && (
+        <div className="look-fonts">
+          {t.fonts.slice(0, 2).map((f) => (
+            <p key={f.value} style={{ fontFamily: f.value }}>
+              {f.value.split(",")[0].replace(/["']/g, "")}
+            </p>
+          ))}
+        </div>
+      )}
       <div className="lp-inline">
-        <input value={instruction} placeholder="For example: warmer colors and rounder corners" onChange={(e) => setInstruction(e.target.value)} />
+        <input aria-label="Adjust it with words" value={instruction} placeholder="Adjust it: warmer colors, rounder corners" onChange={(e) => setInstruction(e.target.value)} />
         <button className="primary" disabled={job.busy || !instruction.trim()} onClick={() => void refine()}>
-          Adjust the look
+          Adjust
         </button>
-        <Busy busy={job.busy} cancel={job.cancel} label="Adjusting… " />
+        <Busy busy={job.busy} cancel={job.cancel} label="Adjusting" />
       </div>
-      <p className="hint">The AI changes the values, and StartIt checks they are valid colors, sizes and fonts before saving.</p>
+      {p.notes && <p className="lp-notes">{p.notes}</p>}
+      <p className="hint">From {p.sources.map((s) => s.title || s.final_url).join(", ")}</p>
     </div>
   );
 }
@@ -160,62 +164,63 @@ export default function Moodboard() {
 
   return (
     <>
-      <h2>Choose a look</h2>
-      <HowTo
-        id="moodboard"
-        what={
-          <>
-            <Term k="moodboard">This page</Term> learns the look of websites you admire (colors, fonts, spacing) so your landing page can look similar. It reads the sites' real style code. It does not look at screenshots, so nothing is judged by eye.
-          </>
-        }
-        steps={[
-          "Paste the web addresses of up to 5 sites you like, one per line (for example https://example.com).",
-          "Click “Read these websites”. Optionally give the result a name first.",
-          <>Under “Saved looks” you can adjust it with words, for example “warmer colors and rounder corners”. Choose it as the <Term k="designprofile">design profile</Term> on the Landing page.</>,
-        ]}
-      />
-      <ProviderNotice />
-      <Section title="Sites to learn from">
-        <div className="lp-form">
-          <label>
-            Name for this look (optional)
-            <input value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label className="wide">
-            Web addresses of sites you like, up to 5 (one per line)
-            <textarea rows={4} value={urls} placeholder={"https://example.com\nhttps://another.example"} onChange={(e) => setUrls(e.target.value)} />
-          </label>
-        </div>
-        <div className="actions lp-row">
-          <button className="primary" disabled={job.busy || count === 0 || count > 5} onClick={() => void analyze()}>
-            Read these websites
-          </button>
-          <Busy busy={job.busy} cancel={job.cancel} label="Reading the websites… " />
-          {count > 5 && <span className="warn">At most 5 addresses.</span>}
-        </div>
-        {warnings.map((w) => (
-          <p key={w} className="warn">
-            {w}
-          </p>
-        ))}
-      </Section>
-
-      <Section title="Saved looks">
-        {!profiles.length ? (
-          <p className="hint">No look is saved yet. Paste a website address above and click “Read these websites”.</p>
-        ) : (
-          <>
-            <div className="lp-chips">
-              {profiles.map((p) => (
-                <button key={p.id} className={`lp-chip ${p.id === current?.id ? "ok" : ""}`} onClick={() => setSelected(p.id)}>
-                  {p.name}
-                </button>
-              ))}
-            </div>
-            {current && <Detail key={`${current.id}-${current.updated_at}`} p={current} onChange={load} />}
-          </>
-        )}
-      </Section>
+      <PageBar title="Design">
+        <HowTo
+          id="moodboard"
+          what={
+            <>
+              <Term k="moodboard">This page</Term> reads the colors, fonts and spacing of websites you admire, so yours can look similar.
+            </>
+          }
+          steps={["Paste up to 5 web addresses and click “Read these websites”.", "Adjust the result with words, such as “warmer colors”.", "Then choose it on the Website page."]}
+        />
+      </PageBar>
+      <div className="split look">
+        <section className="panel">
+          <h2>Sites you like</h2>
+          <ProviderNotice />
+          <div className="field-stack">
+            <label>
+              <span>Web addresses</span>
+              <textarea rows={3} value={urls} placeholder={"https://example.com\nOne per line, up to 5"} onChange={(e) => setUrls(e.target.value)} />
+            </label>
+            <label>
+              <span>Name for this design</span>
+              <input value={name} placeholder="Optional" onChange={(e) => setName(e.target.value)} />
+            </label>
+          </div>
+          <div className="actions">
+            <button className="primary" disabled={job.busy || count === 0 || count > 5} onClick={() => void analyze()}>
+              Read these websites
+            </button>
+            <Busy busy={job.busy} cancel={job.cancel} label="Reading" />
+            {count > 5 && <span className="warn">At most 5.</span>}
+          </div>
+          {warnings.map((w) => (
+            <p key={w} className="warn">
+              {w}
+            </p>
+          ))}
+          {profiles.length > 0 && (
+            <>
+              <h3>Saved designs</h3>
+              <div className="lp-chips looks">
+                {profiles.map((p) => (
+                  <button key={p.id} className="lp-chip" aria-pressed={p.id === current?.id} onClick={() => setSelected(p.id)}>
+                    <span className="dots">
+                      {p.tokens.colors.slice(0, 4).map((c) => (
+                        <i key={c.value} style={{ background: c.value }} />
+                      ))}
+                    </span>
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+        <section className="panel">{current ? <Detail key={`${current.id}-${current.updated_at}`} p={current} onChange={load} /> : <div className="blank"><p>Saved designs show up here</p></div>}</section>
+      </div>
     </>
   );
 }

@@ -12,13 +12,15 @@ import {
 } from "../../ipc/launchpad";
 import HowTo from "../../components/HowTo";
 import Term from "../../components/Term";
+import Tick from "../../components/Tick";
 import { useStore } from "../../store";
-import { Busy, List, ProviderNotice, Section, useJob } from "./common";
-import { fieldLabel, splitLines, staleMessage, timeAgo, TOPIC_LABELS } from "./lib";
-
-const LONG = new Set(["problem", "solution", "differentiation", "market", "competitors", "feasibility", "risks", "goals", "target_customer", "revenue_model"]);
+import PageBar from "../journey/PageBar";
+import { Busy, List, ProviderNotice, StaleBanner, useJob } from "./common";
+import { fieldLabel, ideaDraft, saveIdeaDraft, splitLines, timeAgo, TOPIC_LABELS } from "./lib";
 
 const blankBrief = (): Brief => ({ ...(Object.fromEntries(BRIEF_FIELDS.map((f) => [f, ""])) as Record<(typeof BRIEF_FIELDS)[number], string>), open_questions: [] });
+
+const ANSWERED: Record<string, string> = { accepted: "You accepted the AI’s guess", modified: "Your answer", rejected: "Skipped" };
 
 export default function VenturePage({ venture }: { venture: Venture }) {
   const { fail, say } = useStore();
@@ -27,7 +29,7 @@ export default function VenturePage({ venture }: { venture: Venture }) {
   const [turns, setTurns] = useState<SparkTurn[]>([]);
   const [draft, setDraft] = useState<Brief>(blankBrief());
   const [questions, setQuestions] = useState("");
-  const [idea, setIdea] = useState("");
+  const [idea, setIdea] = useState(() => ideaDraft(venture.id));
   const [own, setOwn] = useState("");
   const [modifying, setModifying] = useState(false);
   const [diff, setDiff] = useState<{ version: number; changes: FieldChange[] } | null>(null);
@@ -60,6 +62,7 @@ export default function VenturePage({ venture }: { venture: Venture }) {
     const v = await job.run((rid) => launchpadApi.sparkStart(id, rid, idea));
     if (v) {
       setIdea("");
+      saveIdeaDraft(id, "");
       say("Your idea is written up");
       await load();
     }
@@ -75,203 +78,184 @@ export default function VenturePage({ venture }: { venture: Venture }) {
     if (r) {
       setModifying(false);
       setOwn("");
-      say(r.brief ? `Brief updated to version ${r.brief.version}` : decision === "reject" ? "Skipped that question. Your brief did not change." : "Answer recorded. Your brief did not change.");
+      say(r.brief ? `Added to your write-up` : decision === "reject" ? "Skipped" : "Answer saved");
       await load();
     }
   }
   async function save() {
     try {
       const r = await launchpadApi.saveBrief(id, { ...draft, open_questions: splitLines(questions) });
-      say(r.changed ? `Saved as version ${r.version.version} of your brief` : "Nothing was different, so nothing was saved");
+      say(r.changed ? "Saved" : "Nothing was different, so nothing was saved");
       await load();
     } catch (e) {
       fail(e);
     }
   }
+  /** Typed text is kept, so a visit to another page never loses it. */
+  const typeIdea = (text: string) => (setIdea(text), saveIdeaDraft(id, text));
   async function showDiff(v: BriefVersion) {
     if (v.version <= 1) return setDiff({ version: v.version, changes: [] });
     await launchpadApi.briefDiff(id, v.version - 1, v.version).then((changes) => setDiff({ version: v.version, changes }), fail);
   }
 
+  if (!state) return <PageBar title="Idea" view="venture" />;
   return (
     <>
-      <HowTo
-        id="venture"
-        what={
-          <>
-            Your idea, written down. A <Term k="spark">short interview</Term> does the writing: you describe your idea, the AI asks questions, and it keeps a <Term k="brief">write-up</Term> of it from your answers. Everything later is built from it.
-          </>
-        }
-        steps={[
-          "Under “Tell us about it”, describe your idea in a few sentences and click “Write it up”.",
-          "Then click “Ask me the next question”. For each question, click Accept to take the suggested answer, Change it to write your own, or Skip it.",
-          "Open “Read or edit your write-up” to check it. You can edit any box and click “Save my changes” (older versions are kept).",
-          "When you are happy, go on to “Test your idea”.",
-        ]}
-      />
-      {state?.stale.slice(0, 1).map((s) => (
-        <p key={s.kind} className="lp-banner" role="status">
-          {staleMessage(s, s.kind === "war_room" ? "idea review" : "web page")}
-        </p>
-      ))}
-      <ProviderNotice />
-
-      <Section title="Tell us about it" aside={latest && <span className="hint">saved version {latest.version}</span>}>
-        {!latest ? (
-          <>
-            <p className="hint">
-              Describe your idea in your own words. The AI writes up only what you say and lists what is still unknown. Nothing is made up.
-            </p>
-            <textarea rows={5} value={idea} placeholder="For example: an invoicing app for independent plumbers, who hate paperwork…" onChange={(e) => setIdea(e.target.value)} />
-            <div className="actions lp-row">
-              <button className="primary" disabled={job.busy || idea.trim().length < 10} onClick={() => void start()}>
-                Write it up
-              </button>
-              <Busy busy={job.busy} cancel={job.cancel} label="Reading your idea… " />
-            </div>
-          </>
-        ) : (
-          <>
-            {state && (
-              <p className="hint">
-                {state.topics.filter((t) => t.covered).length} of {state.topics.length} topics covered so far.
-              </p>
-            )}
-            {pending ? (
-              <div className="lp-card">
-                <small className="hint">{TOPIC_LABELS[pending.topic] ?? pending.topic} · asked by the AI</small>
-                <p className="lp-q">{pending.question}</p>
-                {pending.suggestion && (
-                  <p>
-                    <strong>Suggested answer</strong> <span className="hint">(the AI's guess, not a fact until you accept it)</span>
-                    <br />
+      <PageBar title="Idea" view="venture">
+        <HowTo
+          id="venture"
+          what={
+            <>
+              Your idea, written down. You describe it, the AI asks questions, and it keeps a <Term k="brief">write-up</Term> from your answers. Everything later is built from it.
+            </>
+          }
+          steps={["Describe your idea and click “Write it up”.", "Click “Ask me a question”, then accept, change or skip the suggested answer.", "Edit the write-up directly whenever you like. Older versions are kept."]}
+        />
+      </PageBar>
+      <div className="split">
+        <section className="panel ask">
+          <ProviderNotice />
+          <StaleBanner items={state.stale} kind={state.stale[0]?.kind ?? "war_room"} what={state.stale[0]?.kind === "landing" ? "website" : "review"} />
+          {!latest ? (
+            <>
+              <h2>Tell us about it</h2>
+              <textarea className="ask-idea" rows={8} value={idea} placeholder="An invoicing app for plumbers who hate paperwork…" onChange={(e) => typeIdea(e.target.value)} />
+              <div className="actions">
+                <button className="primary" disabled={job.busy || idea.trim().length < 10} onClick={() => void start()}>
+                  Write it up
+                </button>
+                <Busy busy={job.busy} cancel={job.cancel} label="Writing" />
+              </div>
+            </>
+          ) : pending ? (
+            <div className="ask-card" key={pending.id}>
+              <span className="quiet">{TOPIC_LABELS[pending.topic] ?? pending.topic}</span>
+              <h2>{pending.question}</h2>
+              {modifying ? (
+                <textarea autoFocus rows={4} value={own} placeholder="Write your own answer" onChange={(e) => setOwn(e.target.value)} />
+              ) : (
+                pending.suggestion && (
+                  <p className="ask-guess">
+                    <small>The AI’s guess</small>
                     {pending.suggestion}
                   </p>
-                )}
-                {modifying && <textarea rows={3} value={own} placeholder="Write your own answer" onChange={(e) => setOwn(e.target.value)} />}
-                <div className="actions lp-row">
-                  {!modifying ? (
-                    <>
-                      <button className="primary" disabled={job.busy || !pending.suggestion} onClick={() => void answer("accept")}>
-                        Accept this answer
-                      </button>
-                      <button disabled={job.busy} onClick={() => { setModifying(true); setOwn(pending.suggestion); }}>
-                        Change it
-                      </button>
-                      <button disabled={job.busy} onClick={() => void answer("reject")}>
-                        Skip this question
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button className="primary" disabled={job.busy || !own.trim()} onClick={() => void answer("modify")}>
-                        Save my answer
-                      </button>
-                      <button disabled={job.busy} onClick={() => setModifying(false)}>
-                        Go back
-                      </button>
-                    </>
-                  )}
-                  <Busy busy={job.busy} cancel={job.cancel} label="Updating the brief… " />
-                </div>
-              </div>
-            ) : (
-              <div className="actions lp-row">
-                <button className="primary" disabled={job.busy} onClick={() => void next()}>
-                  Ask me the next question
-                </button>
-                <Busy busy={job.busy} cancel={job.cancel} label="Thinking of a question… " />
-              </div>
-            )}
-          </>
-        )}
-      </Section>
-
-      <More label="Read or edit your write-up">
-      <Section title="Your write-up">
-        <div className="lp-form">
-          {BRIEF_FIELDS.map((f) => (
-            <label key={f} className={LONG.has(f) ? "wide" : undefined}>
-              {fieldLabel(f)}
-              {LONG.has(f) ? (
-                <textarea rows={3} value={draft[f]} onChange={(e) => setDraft({ ...draft, [f]: e.target.value })} />
-              ) : (
-                <input value={draft[f]} onChange={(e) => setDraft({ ...draft, [f]: e.target.value })} />
+                )
               )}
-            </label>
-          ))}
-          <label className="wide">
-            Things you still need to find out (one per line)
-            <textarea rows={3} value={questions} onChange={(e) => setQuestions(e.target.value)} />
-          </label>
-        </div>
-        <div className="actions lp-row">
-          <button className="primary" disabled={!dirty} onClick={() => void save()}>
-            Save my changes
-          </button>
-          <button disabled={!dirty} onClick={() => void load()}>
-            Undo my edits
-          </button>
-        </div>
-      </Section>
-
-      </More>
-
-      <More label="History">
-      <Section title="Earlier versions">
-        {history.length === 0 ? (
-          <p className="hint">No brief yet. Describe your idea in the box above to create the first version.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Version</th>
-                <th>When</th>
-                <th>Why it changed</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {history.map((v) => (
-                <tr key={v.version}>
-                  <td>{v.version}</td>
-                  <td>{timeAgo(v.at)}</td>
-                  <td>{v.reason}</td>
-                  <td>
-                    <button onClick={() => void showDiff(v)}>Show what changed</button>
-                  </td>
-                </tr>
+              <div className="actions">
+                {!modifying ? (
+                  <>
+                    <button className="primary" disabled={job.busy || !pending.suggestion} onClick={() => void answer("accept")}>
+                      Accept
+                    </button>
+                    <button disabled={job.busy} onClick={() => { setModifying(true); setOwn(pending.suggestion); }}>
+                      Change it
+                    </button>
+                    <button className="plain" disabled={job.busy} onClick={() => void answer("reject")}>
+                      Skip
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button className="primary" disabled={job.busy || !own.trim()} onClick={() => void answer("modify")}>
+                      Save my answer
+                    </button>
+                    <button className="plain" disabled={job.busy} onClick={() => setModifying(false)}>
+                      Go back
+                    </button>
+                  </>
+                )}
+                <Busy busy={job.busy} cancel={job.cancel} label="Updating" />
+              </div>
+            </div>
+          ) : (
+            <>
+              <h2>Fill the gaps</h2>
+              <div className="actions">
+                <button className="primary" disabled={job.busy} onClick={() => void next()}>
+                  Ask me a question
+                </button>
+                <Busy busy={job.busy} cancel={job.cancel} label="Thinking" />
+              </div>
+            </>
+          )}
+          {latest && (
+            <ul className="topics" aria-label="Topics covered">
+              {state.topics.map((t) => (
+                <li key={t.topic} data-done={t.covered}>
+                  {TOPIC_LABELS[t.topic] ?? t.topic}
+                  {t.covered && <Tick />}
+                </li>
               ))}
-            </tbody>
-          </table>
-        )}
-        {diff && (
-          <div className="lp-card">
-            <strong>Changes in version {diff.version}</strong>
-            {diff.changes.length === 0 ? (
-              <p className="hint">{diff.version <= 1 ? "This is the first version." : "No box was different."}</p>
-            ) : (
-              diff.changes.map((c) => (
-                <div key={c.field} className="lp-diff">
-                  <small>{fieldLabel(c.field)}</small>
-                  <p className="lp-old">{c.from || "(empty)"}</p>
-                  <p className="lp-new">{c.to || "(empty)"}</p>
-                </div>
-              ))
-            )}
-          </div>
-        )}
-      </Section>
+            </ul>
+          )}
+        </section>
 
-      <Section title="Your answers so far">
-        <List
-          items={turns
-            .filter((t) => t.decision !== "pending")
-            .map((t) => `[${TOPIC_LABELS[t.topic] ?? t.topic}] ${t.question} → ${t.decision}${t.answer ? `: ${t.answer}` : ""}`)}
-          empty="No question has been answered yet."
-        />
-      </Section>
-      </More>
+        <section className={`panel doc${job.busy ? " is-writing" : ""}`}>
+          <header className="panel-head">
+            <h2>Your write-up</h2>
+            <span className="quiet">{latest ? `Version ${latest.version}` : "Empty"}</span>
+          </header>
+          <div className="lp-form">
+            {BRIEF_FIELDS.map((f) => (
+              <label key={f} data-field={f}>
+                <span>{fieldLabel(f)}</span>
+                <textarea rows={1} value={draft[f]} placeholder="Not known yet" onChange={(e) => setDraft({ ...draft, [f]: e.target.value })} />
+              </label>
+            ))}
+            <label data-field="open_questions">
+              <span>Still to find out</span>
+              <textarea rows={1} value={questions} placeholder="One per line" onChange={(e) => setQuestions(e.target.value)} />
+            </label>
+          </div>
+          <More label="History">
+            {history.length > 0 && (
+              <ul className="rows">
+                {history.map((v) => (
+                  <li key={v.version}>
+                    <span>
+                      {v.version}. {v.reason}
+                    </span>
+                    <span className="quiet">{timeAgo(v.at)}</span>
+                    <button className="plain" onClick={() => void showDiff(v)}>Show what changed</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {diff && (
+              <div className="lp-card">
+                <h3>Version {diff.version}</h3>
+                {diff.changes.length === 0 ? (
+                  <p className="hint">{diff.version <= 1 ? "The first version." : "Nothing was different."}</p>
+                ) : (
+                  diff.changes.map((c) => (
+                    <div key={c.field} className="lp-diff">
+                      <small>{fieldLabel(c.field)}</small>
+                      <p className="lp-old">{c.from || "(empty)"}</p>
+                      <p className="lp-new">{c.to || "(empty)"}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+            <h3>Your answers</h3>
+            <List
+              items={turns.filter((t) => t.decision !== "pending").map((t) => `${t.question} → ${ANSWERED[t.decision] ?? t.decision}${t.answer ? `: ${t.answer}` : ""}`)}
+              empty="No question answered yet."
+            />
+          </More>
+          {dirty && (
+            <div className="save-bar">
+              <span>Not saved</span>
+              <button className="plain" onClick={() => void load()}>
+                Undo
+              </button>
+              <button className="primary" onClick={() => void save()}>
+                Save
+              </button>
+            </div>
+          )}
+        </section>
+      </div>
     </>
   );
 }

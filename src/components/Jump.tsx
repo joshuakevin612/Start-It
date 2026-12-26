@@ -24,7 +24,7 @@ export default function Jump({ places }: { places: Place[] }) {
   const pick = (p?: Place) => {
     if (!p) return;
     setOpen(false);
-    goTo(p.id);
+    goTo(p.id, true);
   };
   return (
     <div className="backdrop jump-back" onClick={() => setOpen(false)}>

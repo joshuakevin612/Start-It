@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { liftoff, readableOn, splitLines, splitUrls, staleMessage, timeAgo } from "./lib";
+import { liftoff, readableOn, splitLines, splitUrls, staleMessage, timeAgo, verdict } from "./lib";
 
 describe("staleMessage", () => {
   it("names what changed, in plain words", () => {
     const text = staleMessage({ kind: "war_room", built_on: 3, current: 5, changed: ["pricing", "target_customer"] }, "report");
-    expect(text).toBe("You have changed your idea (pricing, target customer) since this report was made. It may be out of date: make a new one when you are ready.");
+    expect(text).toBe("You changed your idea (pricing, who it is for) since this report was made.");
   });
 });
 
@@ -38,5 +38,11 @@ describe("timeAgo", () => {
     expect(timeAgo(1000, 1000 + 30_000)).toBe("just now");
     expect(timeAgo(0, 5 * 60_000)).toBe("5 min ago");
     expect(timeAgo(0, 3 * 3_600_000)).toBe("3 h ago");
+  });
+});
+
+describe("verdict", () => {
+  it("changes at 45 and 70", () => {
+    expect([44, 45, 69, 70].map(verdict)).toEqual(["Think again", "Change this first", "Change this first", "Looks promising"]);
   });
 });

@@ -9,21 +9,21 @@ import { stageLabel } from "./lib";
 
 type Kinds = { id: string; label: string }[];
 const RAISE: Kinds = [
-  { id: "raise_summary", label: "Executive summary" },
-  { id: "raise_memo", label: "Investment memo" },
-  { id: "raise_deck", label: "Pitch deck outline" },
-  { id: "raise_assumptions", label: "Business assumptions" },
-  { id: "raise_dataroom", label: "Data room summary" },
+  { id: "raise_summary", label: "One-page summary" },
+  { id: "raise_memo", label: "Why they should invest" },
+  { id: "raise_deck", label: "Slides for a pitch" },
+  { id: "raise_assumptions", label: "What has to come true" },
+  { id: "raise_dataroom", label: "Papers investors will ask for" },
 ];
 const SIGNAL: Kinds = [
   { id: "signal_linkedin", label: "LinkedIn post" },
   { id: "signal_instagram", label: "Instagram caption" },
   { id: "signal_youtube", label: "YouTube script" },
-  { id: "signal_email", label: "Email sequence" },
-  { id: "signal_mail", label: "Postcard copy" },
+  { id: "signal_email", label: "A few emails in a row" },
+  { id: "signal_mail", label: "Postcard text" },
 ];
-const CHECK = { confirmed: "Found on the page", partial: "Page opened, wording differs", unconfirmed: "Not confirmed" } as const;
-const STATUS = { draft: "Waiting for you", approved: "Approved", rejected: "Not used", done: "Done" } as const;
+const CHECK = { confirmed: "Found on the page", partial: "Page opened, but it says something else", unconfirmed: "Not confirmed" } as const;
+const STATUS = { draft: "New", approved: "Ready to use", rejected: "Not used", done: "Done" } as const;
 
 /** One list of drafts with approve / edit / copy / done / delete. Nothing here sends or posts anything. */
 function Items({ items, reload, doneLabel }: { items: GrowthItem[]; reload: () => void; doneLabel: string }) {
@@ -50,7 +50,7 @@ function Items({ items, reload, doneLabel }: { items: GrowthItem[]; reload: () =
     <>
       {items.map((i) => (
         <Fold key={i.id} className="growth-item" title={i.title} tag={<span className="hint">{STATUS[i.status]}</span>}>
-          {i.source_check && <p className="hint">{CHECK[i.source_check]}. Source: {i.source_url}</p>}
+          {i.source_check && <p className="hint">{CHECK[i.source_check]}: {i.source_url}</p>}
           {editing?.id === i.id ? (
             <>
               <input value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} />
@@ -66,7 +66,7 @@ function Items({ items, reload, doneLabel }: { items: GrowthItem[]; reload: () =
               <div className="actions">
                 <button onClick={() => void copy(`${i.title}\n\n${i.body}`)}>Copy</button>
                 <button onClick={() => setEditing({ id: i.id, title: i.title, body: i.body })}>Edit</button>
-                {i.status !== "approved" && <button onClick={() => void act(() => launchpadApi.growthStatus(i.id, "approved"))}>Approve</button>}
+                {i.status !== "approved" && <button onClick={() => void act(() => launchpadApi.growthStatus(i.id, "approved"))}>Looks good</button>}
                 {i.status !== "done" && <button onClick={() => void act(() => launchpadApi.growthStatus(i.id, "done"))}>{doneLabel}</button>}
               </div>
               <More label="Remove">
@@ -106,7 +106,7 @@ function Writer({ venture, kinds, prefix, doneLabel, what, steps, howtoId }: { v
   async function write() {
     const r = await run((rid) => launchpadApi.growthWrite(venture.id, kind, note, rid));
     if (r) {
-      say("Written. Read it, change what you like, then use it yourself.");
+      say("Written. Nothing is sent until you do it yourself.");
       load();
     }
   }
@@ -171,10 +171,9 @@ export function Nightshift({ venture }: { venture: Venture }) {
       <HowTo
         id="nightshift"
         what="A weekly to-do list built from your real records, plus a search for events and conversations worth joining. Every find is checked against the page it came from. You decide what to use; nothing is posted for you."
-        steps={["Read “This week”.", "Click “Find events” or “Find conversations” (needs an AI account that can search the web, such as Claude or Gemini).", "Open the source to see it for yourself. Edit the comment, post it yourself, then click “Done”."]}
+        steps={["Start with the list.", "Click “Find events” or “Find conversations” (needs an AI account that can search the web, such as Claude or Gemini).", "Open the source to see it for yourself. Edit the comment, post it yourself, then click “Done”."]}
       />
-      <h3>This week</h3>
-      <ul>{agenda.map((a) => <li key={a}>{a}</li>)}</ul>
+      <ul className="rows">{agenda.map((a) => <li key={a}>{a}</li>)}</ul>
       <div className="actions">
         <button disabled={busy} onClick={() => void find("night_event", events.load)}>Find events</button>
         <button disabled={busy} onClick={() => void find("night_comment", comments.load)}>Find conversations</button>
@@ -182,7 +181,7 @@ export function Nightshift({ venture }: { venture: Venture }) {
       </div>
       {events.items.length > 0 && <h3>Events</h3>}
       <Items items={events.items} reload={events.load} doneLabel="Done" />
-      {comments.items.length > 0 && <h3>Conversations and drafted comments</h3>}
+      {comments.items.length > 0 && <h3>Conversations, with a comment you could post</h3>}
       <Items items={comments.items} reload={comments.load} doneLabel="I posted it" />
     </div>
   );
@@ -194,28 +193,38 @@ export function Analytics({ venture }: { venture: Venture }) {
   useEffect(() => void launchpadApi.analytics(venture.id).then(setS, fail), [venture.id, fail]);
   if (!s) return <p className="hint">Loading…</p>;
   const max = Math.max(1, ...s.per_week.map((w) => w[1]));
+  const waiting = s.drafts;
   return (
-    <div>
-      <p className="hint">These are counts of what is recorded in StartIt. Page visits are not measured, so no conversion rate is shown.</p>
-      <p>
-        <b>{s.people}</b> people ({s.from_page} from your page, {s.added_by_hand} added by you). <b>{s.testimonials_approved}</b> approved testimonials. <b>{s.companies_found}</b> companies found ({s.companies_confirmed} with a confirmed source). Drafts waiting: <b>{s.drafts}</b>; done: <b>{s.done}</b>.
-      </p>
-      {s.moves.length > 0 && (
-        <p>In the last 30 days: {s.moves.map(([stage, n]) => `${n} moved to “${stageLabel(stage as LeadStage)}”`).join(", ")}.</p>
-      )}
-      <table>
-        <thead><tr><th>Stage</th><th>People</th></tr></thead>
-        <tbody>{s.by_stage.map(([st, n]) => <tr key={st}><td>{st.replace("_", " ")}</td><td>{n}</td></tr>)}</tbody>
-      </table>
-      <h3>New people each week (last 8 weeks)</h3>
-      <div style={{ display: "flex", gap: 6, alignItems: "flex-end", height: 80 }} role="img" aria-label="New people per week">
+    <div className="numbers">
+      <div className="figures">
+        <span><b>{s.people}</b>{s.people === 1 ? "person" : "people"}</span>
+        <span><b>{s.from_page}</b>signed up on your website</span>
+        <span><b>{s.added_by_hand}</b>added by you</span>
+        <span><b>{s.companies_found}</b>companies found</span>
+      </div>
+      <h3>New people each week</h3>
+      <div className="weeks" role="img" aria-label="New people each week, last 8 weeks">
         {s.per_week.map(([from, n]) => (
-          <div key={from} title={`Week of ${new Date(from).toLocaleDateString()}: ${n}`} style={{ flex: 1, textAlign: "center" }}>
-            <div style={{ height: Math.max(2, (n / max) * 60), background: "var(--muted)" }} />
-            <small>{n}</small>
-          </div>
+          <span key={from} title={`Week of ${new Date(from).toLocaleDateString()}: ${n}`}>
+            <small>{n || ""}</small>
+            <i style={{ height: Math.max(3, (n / max) * 96) }} data-none={n === 0} />
+            <small className="quiet">{new Date(from).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</small>
+          </span>
         ))}
       </div>
+      <h3>Where things stand</h3>
+      <div className="bars wide-bars">
+        {s.by_stage.map(([stage, n]) => (
+          <span key={stage}>
+            {stageLabel(stage as LeadStage)}
+            <i style={{ ["--v" as string]: s.people ? n / s.people : 0 }} />
+            <span>{n}</span>
+          </span>
+        ))}
+      </div>
+      {s.moves.length > 0 && <p className="hint">In the last 30 days: {s.moves.map(([stage, n]) => `${n} moved to “${stageLabel(stage as LeadStage)}”`).join(", ")}.</p>}
+      {waiting > 0 && <p className="hint">{waiting} {waiting === 1 ? "draft is" : "drafts are"} waiting for you on the Share page.</p>}
+      <p className="hint">Visits to your website are not counted.</p>
     </div>
   );
 }

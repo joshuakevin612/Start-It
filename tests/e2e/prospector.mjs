@@ -92,10 +92,9 @@ async function run() {
   await page(`localStorage.setItem("startit.launchpad.venture", ${JSON.stringify(venture.id)})`);
   await send("Page.reload");
   await sleep(2000);
-  await until(sees("Your path"), "app");
-  await click(".rail button", "Talk to people");
-  await until(`!!document.querySelector("details.more")`, "leads page");
-  await page(`document.querySelectorAll("details.more").forEach((d) => (d.open = true))`);
+  await until(`!!document.querySelector(".path-rail button.active")`, "app");
+  await click(".rail button", "People");
+  await click('.page [role="tab"]', "Find companies");
   await until(sees("Write it for me"), "Prospector form");
   check(await page(`document.querySelector(".prospector textarea").value === "Plumbing firms"`), "the saved ideal customer is shown");
   await click(".prospector button", "Write it for me");
@@ -109,7 +108,7 @@ async function run() {
   check(real?.source_check === "confirmed" && real.name_on_page === 1, "a real page confirms the company and the contact's name");
   check(real.email === null, "an address on another domain than the website is not kept");
   check(fake?.source_check === "unconfirmed" && fake.name_on_page === 0 && fake.email === null, "an unsupported company is marked not confirmed, with no contact");
-  check(await page(all("Source checked", "Not confirmed", "No email address was found")), "the page says what was and was not confirmed");
+  check(await page(all("Checked", "Not confirmed", "No email address was found")), "the page says what was and was not confirmed");
   check(await page(`[...document.querySelectorAll(".prospect button")].filter((b) => b.textContent.trim() === "Add to my people").every((b) => b.disabled)`), "nobody without a found email can be added");
   check(calls.some((c) => c.system.includes("never invent")), "the search prompt forbids inventing companies");
   // Searching again finds the same sites: nothing is listed twice.

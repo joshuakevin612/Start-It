@@ -79,7 +79,11 @@ export type AgentsState = {
   hooks_installed: boolean;
 };
 export type ModelCall = {
+  id: number;
   at: number;
+  /** What it was for, in plain words; empty for requests made before this was recorded. */
+  purpose: string;
+  provider: string;
   model: string;
   latency_ms: number;
   input_tokens: number | null;

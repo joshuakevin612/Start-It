@@ -1,36 +1,50 @@
+import { Copy } from "lucide-react";
 import { useState } from "react";
 import ErrorLine from "../../components/ErrorLine";
+import Fold from "../../components/Fold";
 import HowTo from "../../components/HowTo";
-import Term from "../../components/Term";
-import KeysLink from "../KeysLink";
+import More from "../../components/More";
 import { goTo } from "../../nav";
 import { devopsApi, type Candidate, type Post } from "../../ipc/devops";
 import { useStore } from "../../store";
+import PageBar from "../journey/PageBar";
 import { copy, useAct, usePoll } from "./hooks";
-import { ago, fromLocalInput, toLocalInput, when } from "./lib";
+import { ago, fromLocalInput, plainSubject, toLocalInput } from "./lib";
 
 const LIMIT = 3000;
-const STATUS: Record<string, string> = { draft: "Draft", approved: "Approved", publishing: "Publishing now", failed: "Failed", published: "Published", rejected: "Thrown away" };
+const MOST = 15;
+const soon = (ms: number) => new Date(ms).toLocaleString(undefined, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
+/** Pick what you did, let the AI write a LinkedIn post about it, then post it yourself or from here. */
 export default function Shiplog({ workspaceId }: { workspaceId: string }) {
-  const { say, fail, ask } = useStore();
+  const { fail } = useStore();
   const { data, reload } = usePoll(() => devopsApi.shiplog(workspaceId), 5000);
   const act = useAct(reload);
   const [picked, setPicked] = useState<string[]>([]);
   const [request, setRequest] = useState<string | null>(null);
 
-  if (!data) return <p className="hint">Loading…</p>;
+  const bar = (
+    <PageBar title="Posts">
+      <HowTo
+        id="shiplog"
+        what="Tell people on LinkedIn what you have been working on. The AI writes the post from the versions you saved. Nothing goes online until you say so."
+        steps={["Tick what the post should be about.", "Press “Write a post” and change anything you like.", "Post it from here, or copy the text and post it yourself."]}
+      />
+    </PageBar>
+  );
+  if (!data) return bar;
   const toggle = (hash: string) => setPicked((p) => (p.includes(hash) ? p.filter((h) => h !== hash) : [...p, hash]));
-  const open = data.posts.filter((p) => ["draft", "approved", "publishing", "failed"].includes(p.status));
-  const history = data.posts.filter((p) => ["published", "rejected"].includes(p.status));
+  const waiting = data.posts.filter((p) => ["draft", "approved", "publishing", "failed"].includes(p.status));
+  const past = data.posts.filter((p) => ["published", "rejected"].includes(p.status));
+  const good = data.candidates.filter((c) => c.relevant);
+  const small = data.candidates.filter((c) => !c.relevant);
 
-  async function generate() {
+  async function write() {
     const id = crypto.randomUUID();
     setRequest(id);
     try {
       await devopsApi.generatePost(workspaceId, picked, id);
       setPicked([]);
-      say("Draft written. Read it under “Posts waiting” before you approve it.");
       await reload();
     } catch (e) {
       fail(e);
@@ -39,197 +53,210 @@ export default function Shiplog({ workspaceId }: { workspaceId: string }) {
     }
   }
 
+  const row = (c: Candidate) => (
+    <label key={c.hash} className="pick">
+      <input type="checkbox" disabled={!!request} checked={picked.includes(c.hash)} onChange={() => toggle(c.hash)} />
+      <span className="pick-what">{plainSubject(c.subject)}</span>
+      <span className="quiet">
+        {c.reason}, {ago(c.at * 1000)}
+      </span>
+    </label>
+  );
+
   return (
     <>
-      <h2>Shiplog</h2>
-      <HowTo
-        id="shiplog"
-        what={
-          <>
-            <Term k="shiplog">Shiplog</Term> turns the versions of your project you saved (<Term k="commit">commits</Term>) into a post for LinkedIn about what you built. An AI writes the draft; nothing is posted until you approve it.
-          </>
-        }
-        steps={[
-          "Under “Saved versions to write about”, tick the versions you want the post to cover (“Select the suggested ones” picks good ones for you).",
-          "Click “Write a post from…”. The AI drafts it. It is told not to invent numbers, users or results.",
-          "Under “Posts waiting”, read the draft and fix anything you like, then click Approve.",
-          "Click “Publish now” (needs LinkedIn connected on the Keys page), or pick a time and click “Publish at this time”. You can also copy the text and post it yourself.",
-        ]}
-      />
-
-      <h2>LinkedIn</h2>
-      {data.linkedin_connected ? (
-        <div className="dv-row">
-          <span className="ok">Connected ✓</span>
-          <button onClick={() => goTo("keys")}>Change this on the Keys page</button>
-        </div>
-      ) : (
-        <KeysLink what="Your LinkedIn connection">
-          Without LinkedIn connected you can still write posts here, copy the text and post it yourself.
-        </KeysLink>
-      )}
-
-      <h2>Saved versions to write about</h2>
-      {!data.is_repo ? (
-        <p className="hint">No version of this project has been saved yet. Save one on the Git page first: Shiplog writes about what you saved.</p>
-      ) : data.candidates.length === 0 ? (
-        <p className="hint">Every recent saved version is already part of a post.</p>
-      ) : (
-        <>
-          <div className="dv-row">
-            <button className="primary" disabled={picked.length === 0 || picked.length > 15 || !!request} onClick={() => void generate()}>
-              Write a post from {picked.length} saved version{picked.length === 1 ? "" : "s"}
-            </button>
-            {request && (
-              <>
-                <button onClick={() => void devopsApi.cancelRequest(request)}>Stop writing</button>
-                <span role="status">Writing…</span>
-              </>
-            )}
-            <button onClick={() => setPicked(data.candidates.filter((c) => c.relevant).slice(0, 15).map((c) => c.hash))}>Select the suggested ones</button>
-            <button onClick={() => setPicked([])} disabled={picked.length === 0}>
-              Untick all
-            </button>
-          </div>
-          <ul className="dv-commits">
-            {data.candidates.map((c) => (
-              <CandidateRow key={c.hash} c={c} checked={picked.includes(c.hash)} toggle={() => toggle(c.hash)} />
-            ))}
-          </ul>
-        </>
-      )}
-
-      <h2>Posts waiting</h2>
-      <p className="hint">Scheduled posts go out while StartIt is running.</p>
-      {open.length === 0 && <p className="hint">No post is waiting. Tick some saved versions above and click “Write a post from…”.</p>}
-      {open.map((p) => (
-        <PostCard key={p.id} post={p} workspaceId={workspaceId} act={act} connected={data.linkedin_connected} ask={ask} />
-      ))}
-
-      <h2>History</h2>
-      {history.length === 0 ? (
-        <p className="hint">Nothing has been published yet. Published and refused posts are listed here.</p>
-      ) : (
-        history.map((p) => (
-          <section key={p.id} className="dv-post">
-            <div className="hint">
-              <span className={`dv-badge ${p.status === "published" ? "" : "warn"}`}>{STATUS[p.status] ?? p.status}</span>{" "}
-              {p.published_at ? `${when(p.published_at)}` : when(p.created_at)}
-              {p.external_url && (
-                <>
-                  {" "}
-                  · {p.external_url}{" "}
-                  <button className="link" onClick={() => void copy(p.external_url!, say)}>
-                    Copy link
+      {bar}
+      <div className="split posts">
+        <section className="panel picks">
+          {data.candidates.length === 0 ? (
+            <div className="blank">
+              <p>{data.is_repo ? "You have posted about everything" : "Save a version of your work first"}</p>
+              <button className={data.is_repo ? "" : "primary"} onClick={() => goTo("git")}>
+                Go to Saved versions
+              </button>
+            </div>
+          ) : (
+            <>
+              <h2>What is it about?</h2>
+              <div className="pick-list">
+                {good.map(row)}
+                {small.length > 0 && (good.length > 0 ? <More label="Small things most people would skip">{small.map(row)}</More> : small.map(row))}
+              </div>
+              <div className="pick-do">
+                {picked.length > MOST && <p className="warn">Pick {MOST} at most.</p>}
+                {request ? (
+                  <>
+                    <span className="lp-busy" role="status">
+                      <i className="think" aria-hidden="true" />
+                      Writing
+                    </span>
+                    <button onClick={() => void devopsApi.cancelRequest(request)}>Stop</button>
+                  </>
+                ) : (
+                  <button className="primary" disabled={picked.length === 0 || picked.length > MOST} onClick={() => void write()}>
+                    {picked.length > 1 ? `Write a post about these ${picked.length}` : "Write a post"}
                   </button>
-                </>
-              )}
-            </div>
-            <p className="dv-body">{p.body}</p>
-            <div className="actions">
-              <button onClick={() => void copy(p.body, say)}>Copy the text</button>
-              {p.status === "rejected" && <button onClick={() => void act(() => devopsApi.deletePost(workspaceId, p.id))}>Delete this post</button>}
-            </div>
-          </section>
-        ))
-      )}
+                )}
+              </div>
+            </>
+          )}
+        </section>
+        <div className="post-list">
+          {request && (
+            <section className="panel post-ghost" aria-hidden="true">
+              <i /><i /><i /><i />
+            </section>
+          )}
+          {waiting.map((p) => (
+            <PostCard key={p.id} post={p} workspaceId={workspaceId} act={act} connected={data.linkedin_connected} />
+          ))}
+          {!request && waiting.length === 0 && (
+            <section className="panel blank grow">
+              <p>Your post appears here</p>
+            </section>
+          )}
+          {past.length > 0 && (
+            <section className="panel extras">
+              <More label="Earlier posts">
+                {past.map((p) => (
+                  <Fold key={p.id} title={p.body.split("\n")[0].slice(0, 90)} tag={<span className="quiet">{p.status === "published" ? `Posted ${ago(p.published_at ?? p.created_at)}` : "Not used"}</span>}>
+                    <p className="post-text">{p.body}</p>
+                    <div className="actions">
+                      <button onClick={() => void copy(p.body, useStore.getState().say)}>Copy text</button>
+                      {p.external_url && <button onClick={() => void copy(p.external_url!, useStore.getState().say)}>Copy link</button>}
+                      {p.status === "rejected" && (
+                        <button className="plain danger" onClick={() => void act(() => devopsApi.deletePost(workspaceId, p.id))}>
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  </Fold>
+                ))}
+              </More>
+            </section>
+          )}
+        </div>
+      </div>
     </>
-  );
-}
-
-function CandidateRow({ c, checked, toggle }: { c: Candidate; checked: boolean; toggle: () => void }) {
-  return (
-    <li className={c.relevant ? "" : "dv-skip"}>
-      <label className="check">
-        <input type="checkbox" checked={checked} onChange={toggle} />
-        {c.subject}
-      </label>
-      <span className="hint">
-        {c.author}, {ago(c.at * 1000)} · {c.relevant ? `good to write about: ${c.reason}` : `probably not worth a post: ${c.reason}`}
-      </span>
-    </li>
   );
 }
 
 type Act = (action: () => Promise<unknown>) => Promise<boolean>;
 
-function PostCard({ post, workspaceId, act, connected, ask }: { post: Post; workspaceId: string; act: Act; connected: boolean; ask: ReturnType<typeof useStore.getState>["ask"] }) {
-  const { say } = useStore();
+function PostCard({ post, workspaceId, act, connected }: { post: Post; workspaceId: string; act: Act; connected: boolean }) {
+  const { say, ask } = useStore();
   const [body, setBody] = useState(post.body);
-  const [when_, setWhen] = useState(toLocalInput(post.scheduled_at ?? Date.now() + 3_600_000));
-  const dirty = body !== post.body;
-  const editable = ["draft", "approved", "failed"].includes(post.status);
+  const [later, setLater] = useState(false);
+  const [time, setTime] = useState(toLocalInput(Date.now() + 3_600_000));
+  const [busy, setBusy] = useState(false);
+  const planned = post.scheduled_at !== null && post.status === "approved";
+  const sending = post.status === "publishing" || busy;
+  const over = body.length > LIMIT;
+  const at = fromLocalInput(time);
+
+  /** The backend only sends text the owner approved: save what is on screen, then record the yes just given. */
+  async function approve() {
+    const changed = body !== post.body;
+    if (changed) await devopsApi.editPost(workspaceId, post.id, body);
+    if (changed || post.status !== "approved") await devopsApi.approvePost(workspaceId, post.id);
+  }
 
   async function publish() {
-    const ok = await ask("This puts the post on your LinkedIn profile, where anyone can see it. StartIt cannot take it back; you would have to delete it on LinkedIn yourself. Publish it now?", { confirmLabel: "Publish to LinkedIn" });
-    if (ok !== null && (await act(() => devopsApi.publishPost(workspaceId, post.id)))) say("Published to LinkedIn");
+    if ((await ask("Post this on your LinkedIn profile now? Anyone can see it. To take it back you have to delete it on LinkedIn.", { confirmLabel: "Post it" })) === null) return;
+    setBusy(true);
+    if (
+      await act(async () => {
+        await approve();
+        await devopsApi.publishPost(workspaceId, post.id);
+      })
+    )
+      say("Posted on LinkedIn");
+    setBusy(false);
+  }
+
+  async function plan() {
+    if (at === null) return;
+    if ((await ask(`Post this on your LinkedIn profile on ${soon(at)}? It goes out by itself if StartIt is running then. You can cancel until that moment.`, { confirmLabel: "Post it then" })) === null) return;
+    if (
+      await act(async () => {
+        await approve();
+        await devopsApi.schedulePost(workspaceId, post.id, at);
+      })
+    )
+      setLater(false);
   }
 
   async function postedByHand() {
-    const url = await ask("Paste the web address of the post you published yourself, so StartIt can record it.", { input: true, confirmLabel: "Record it as posted" });
-    if (url) await act(() => devopsApi.markPosted(workspaceId, post.id, url));
+    const url = await ask("Paste the web address of your post, so StartIt can keep it with this text.", { input: true, confirmLabel: "Save" });
+    if (!url) return;
+    await act(async () => {
+      if (post.status !== "failed") await approve();
+      await devopsApi.markPosted(workspaceId, post.id, url);
+    });
   }
 
   return (
-    <section className="dv-post">
-      <div className="hint">
-        <span className={`dv-badge ${post.status === "failed" ? "warn" : ""}`}>{STATUS[post.status] ?? post.status}</span> from {post.commits.length} saved version
-        {post.commits.length === 1 ? "" : "s"} · {post.model ? "drafted by AI" : "written by you"} · {ago(post.created_at)}
-        {post.scheduled_at && <> · scheduled for {when(post.scheduled_at)}</>}
-      </div>
+    <section className="panel post" data-planned={planned}>
+      {planned && <p className="lp-banner">Goes out on {soon(post.scheduled_at!)}, if StartIt is running.</p>}
       {post.error && (
         <p className="warn">
           <ErrorLine error={post.error} />
         </p>
       )}
-      <textarea aria-label="Post text" rows={8} value={body} disabled={!editable} onChange={(e) => setBody(e.target.value)} />
-      <div className={body.length > LIMIT ? "warn" : "hint"}>
-        {body.length} of {LIMIT} letters allowed
-      </div>
-      <div className="dv-actions">
-        {dirty && (
-          <button
-            onClick={() => void act(() => devopsApi.editPost(workspaceId, post.id, body))}
-            title={post.status === "approved" ? "Changing the text removes your approval, so you can check it again" : ""}
-          >
-            Save my changes{post.status === "approved" ? " (needs approving again)" : ""}
-          </button>
-        )}
-        {(post.status === "draft" || post.status === "failed") && (
-          <button className="primary" disabled={dirty || body.length > LIMIT} onClick={() => void act(() => devopsApi.approvePost(workspaceId, post.id))}>
-            {post.status === "failed" ? "Approve again" : "Approve this post"}
-          </button>
-        )}
-        {post.status === "approved" && !dirty && (
+      <textarea aria-label="Post text" value={body} disabled={planned || sending} onChange={(e) => setBody(e.target.value)} onBlur={() => body !== post.body && body.trim() && void act(() => devopsApi.editPost(workspaceId, post.id, body))} />
+      {body.length > LIMIT - 300 && <p className={over ? "warn" : "hint"}>{over ? `${body.length - LIMIT} characters too long for LinkedIn` : `${LIMIT - body.length} characters left`}</p>}
+      <div className="actions">
+        {sending ? (
+          <span className="lp-busy" role="status">
+            <i className="think" aria-hidden="true" />
+            Posting
+          </span>
+        ) : planned ? (
+          <button onClick={() => void act(() => devopsApi.schedulePost(workspaceId, post.id, null))}>Don’t post it</button>
+        ) : (
           <>
-            <button className="primary" disabled={!connected} title={connected ? "" : "Connect LinkedIn first (see above)"} onClick={() => void publish()}>
-              Publish now to LinkedIn
+            {connected && (
+              <button className="primary" disabled={over || !body.trim()} onClick={() => void publish()}>
+                Post on LinkedIn
+              </button>
+            )}
+            {connected && (
+              <button aria-expanded={later} onClick={() => setLater(!later)}>
+                Post later
+              </button>
+            )}
+            <button className={connected ? "" : "primary"} onClick={() => void copy(body, say)}>
+              <Copy size={16} strokeWidth={1.6} aria-hidden="true" />
+              Copy text
             </button>
-            <input
-              type="datetime-local"
-              aria-label="Day and time to publish"
-              value={when_}
-              onChange={(e) => setWhen(e.target.value)}
-              style={{ width: "auto" }}
-            />
-            <button
-              disabled={!connected || fromLocalInput(when_) === null}
-              onClick={() => void act(() => devopsApi.schedulePost(workspaceId, post.id, fromLocalInput(when_)))}
-            >
-              Publish at this time
-            </button>
-            {post.scheduled_at && <button onClick={() => void act(() => devopsApi.schedulePost(workspaceId, post.id, null))}>Cancel the schedule</button>}
+            {!connected && <button onClick={() => goTo("keys")}>Connect LinkedIn</button>}
           </>
         )}
-        {(post.status === "approved" || post.status === "failed") && <button onClick={() => void postedByHand()}>I posted it myself</button>}
-        <button onClick={() => void copy(body, say)}>Copy the text</button>
-        {post.status !== "publishing" && post.status !== "approved" && (
-          <button onClick={() => void act(() => devopsApi.deletePost(workspaceId, post.id))}>Delete this post</button>
-        )}
-        {post.status !== "publishing" && post.status !== "failed" && (
-          <button onClick={() => void act(() => devopsApi.rejectPost(workspaceId, post.id))}>Throw this draft away</button>
-        )}
       </div>
+      {later && !planned && !sending && (
+        <div className="actions post-later">
+          <input type="datetime-local" aria-label="Day and time" value={time} onChange={(e) => setTime(e.target.value)} />
+          <button disabled={at === null || at < Date.now() || over || !body.trim()} onClick={() => void plan()}>
+            Post it then
+          </button>
+        </div>
+      )}
+      {!planned && !sending && (
+        <More label="More">
+          <div className="actions">
+            <button onClick={() => void postedByHand()}>I posted it myself</button>
+            {post.status === "failed" ? (
+              <button className="plain danger" onClick={() => void act(() => devopsApi.deletePost(workspaceId, post.id))}>
+                Delete
+              </button>
+            ) : (
+              <button className="plain danger" onClick={() => void act(() => devopsApi.rejectPost(workspaceId, post.id))}>
+                Don’t use it
+              </button>
+            )}
+          </div>
+        </More>
+      )}
     </section>
   );
 }

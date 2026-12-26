@@ -49,6 +49,7 @@ async fn run_with(
     let db = Db::open_in_memory().unwrap();
     let events = Mutex::new(Vec::new());
     let req = ChatRequest {
+        purpose: "Say hello",
         system: "s".into(),
         messages: vec![Message { role: "user".into(), content: "hi".into() }],
         max_tokens: 10,

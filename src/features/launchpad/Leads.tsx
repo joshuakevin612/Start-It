@@ -4,12 +4,12 @@ import HowTo from "../../components/HowTo";
 import Term from "../../components/Term";
 import { goTo } from "../../nav";
 import { useStore } from "../../store";
-import More from "../../components/More";
-import { Section } from "./common";
+import { Segments } from "../../components/Tabs";
+import PageBar from "../journey/PageBar";
 import LeadPanel from "./LeadPanel";
 import Prospector from "./Prospector";
 import { Analytics } from "./Growth";
-import { STAGES, stageLabel } from "./lib";
+import { STAGES, stageLabel, timeAgo } from "./lib";
 
 export default function Leads({ venture }: { venture: Venture }) {
   const { fail, say } = useStore();
@@ -18,6 +18,7 @@ export default function Leads({ venture }: { venture: Venture }) {
   const [openId, setOpenId] = useState<number | null>(null);
   const [filter, setFilter] = useState<LeadStage | "all">("all");
   const [form, setForm] = useState({ email: "", name: "", note: "" });
+  const [tab, setTab] = useState<"list" | "find" | "numbers">("list");
   const [adding, setAdding] = useState(false);
   const load = useCallback(() => launchpadApi.leads(id).then(setLeads, fail), [id, fail]);
   useEffect(() => void load(), [load]);
@@ -52,7 +53,7 @@ export default function Leads({ venture }: { venture: Venture }) {
     try {
       const r = await launchpadApi.syncLeads(id, true);
       const skipped = r.skipped.length ? `, ${r.skipped.length} skipped: ${r.skipped.join("; ")}` : "";
-      say(`Brought in ${r.imported} new sign-up(s). ${r.duplicates} were already here and ${r.deleted} copies were removed from Vercel${skipped}`);
+      say(`${r.imported ? `${r.imported} new` : "No new sign-ups"}${skipped}`);
       await load();
     } catch (e) {
       fail(e);
@@ -61,111 +62,131 @@ export default function Leads({ venture }: { venture: Venture }) {
 
   return (
     <>
-      <div className="lp-section-head">
-        <h2>People who are interested</h2>
-        <div className="actions">
-          <button onClick={() => setAdding((a) => !a)}>{adding ? "Close the form" : "Add a person"}</button>
-          <button onClick={() => void load()}>Reload the list</button>
-          <button title="Download new sign-ups from your private storage on Vercel, then delete the copies there" onClick={() => void sync()}>
-            Check for new sign-ups
-          </button>
-          <button disabled={!leads?.length} onClick={() => void exportCsv()}>
-            Save the list as a spreadsheet
-          </button>
+      <PageBar title="People" view="leads">
+        <Segments
+          label="People"
+          value={tab}
+          onPick={setTab}
+          items={[
+            { id: "list", label: "Your list" },
+            { id: "find", label: "Find companies" },
+            { id: "numbers", label: "Numbers" },
+          ]}
+        />
+        {tab === "find" ? (
+          <HowTo
+            id="prospector"
+            what="StartIt searches the web for real companies that match the kind of customer you describe, then opens each page itself to check what was claimed. It never makes up a company or an email address."
+            steps={[
+              "Describe your ideal customer, or click “Write it for me” to start from your idea.",
+              "Click “Search the web”. This needs an AI account that can search the web (Claude or Gemini, for example); add one on the Keys page.",
+              "Read each result. “Checked” means StartIt saw the company on the page. An email is shown only when it is written on the company's own website.",
+              "Click “Add to my people” to put a company with a found email on your list, then write to them yourself.",
+            ]}
+          />
+        ) : (
+          <HowTo
+            id="leads"
+            what={
+              <>
+                Each <Term k="lead">person</Term> signed up on your website or was added by you.
+              </>
+            }
+            steps={["Click “Check for sign-ups”, or add someone yourself.", "Open a person to set where things stand, write a note or draft an email.", "“Find companies” searches the web for businesses that match your customer."]}
+          />
+        )}
+      </PageBar>
+      {tab === "numbers" && (
+        <div className="panel narrow">
+          <Analytics venture={venture} />
         </div>
-      </div>
-      <HowTo
-        id="leads"
-        what={
-          <>
-            Each <Term k="lead">person here</Term> is a possible customer: someone who signed up on your landing page, or someone you added yourself. Keep track of where each one stands; nothing here is made up.
-          </>
-        }
-        steps={[
-          "First publish your landing page (Landing page, then Publish) so visitors can reach it.",
-          "When people have signed up, click “Check for new sign-ups”. You can also click “Add a person”.",
-          "Click “Open” next to a person to set their stage, write notes, and have an email drafted for you to send from your own email app.",
-          "Click “Save the list as a spreadsheet” to get a CSV file you can open in Excel.",
-        ]}
-      />
-      {adding && (
-        <form className="lp-section lead-form" onSubmit={(e) => void add(e)}>
-          <label>
-            <span>Email (required)</span>
-            <input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          </label>
-          <label>
-            <span>Name</span>
-            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          </label>
-          <label>
-            <span>How you know them</span>
-            <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-          </label>
-          <button className="primary" type="submit">
-            Save this person
-          </button>
-        </form>
       )}
-      {leads === null ? (
-        <p className="hint">Loading…</p>
-      ) : leads.length === 0 ? (
-        <Section title="Nobody here yet">
-          <p className="hint">
-            Click “Add a person” to enter someone yourself. Sign-ups appear after your landing page is published, a visitor fills in its form, and you click “Check for new sign-ups”.
-          </p>
-          <button className="primary" onClick={() => goTo("landing")}>
-            Go to the Landing page
-          </button>
-        </Section>
-      ) : (
-        <>
-          <div className="lead-stages" role="group" aria-label="Show people at one stage">
-            {(["all", ...STAGES] as const).map((st) => (
-              <button key={st} aria-pressed={filter === st} className={filter === st ? "primary" : ""} onClick={() => setFilter(st)}>
-                {st === "all" ? "Everyone" : stageLabel(st)} ({st === "all" ? leads.length : leads.filter((l) => l.stage === st).length})
-              </button>
-            ))}
-          </div>
+      {tab === "find" && (
+        <div className="panel narrow">
+          <Prospector venture={venture} onAdded={() => void load()} />
+        </div>
+      )}
+      {tab === "list" && (
+        <div className={`people${open ? " has-open" : ""}`}>
+          <section className="panel">
+            <header className="panel-head">
+              {!!leads?.length && (
+                <div className="lead-stages" role="group" aria-label="Show people at one stage">
+                  {(["all", ...STAGES] as const).map((st) => {
+                    const n = st === "all" ? leads.length : leads.filter((l) => l.stage === st).length;
+                    return (
+                      <button key={st} aria-pressed={filter === st} disabled={!n && filter !== st} onClick={() => setFilter(st)}>
+                        {st === "all" ? "Everyone" : stageLabel(st)} <small>{n}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <div className="actions">
+                <button onClick={() => setAdding((a) => !a)}>{adding ? "Close" : "Add a person"}</button>
+                <button title="Brings in everyone who left their email on your website" onClick={() => void sync()}>
+                  Check for sign-ups
+                </button>
+                <button className="plain" disabled={!leads?.length} onClick={() => void exportCsv()}>
+                  Save as spreadsheet
+                </button>
+              </div>
+            </header>
+            {adding && (
+              <form className="lead-form" onSubmit={(e) => void add(e)}>
+                <label>
+                  <span>Email</span>
+                  <input autoFocus type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                </label>
+                <label>
+                  <span>Name</span>
+                  <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                </label>
+                <label>
+                  <span>How you know them</span>
+                  <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+                </label>
+                <button className="primary" type="submit">
+                  Save
+                </button>
+              </form>
+            )}
+            {leads === null ? null : leads.length === 0 ? (
+              !adding && (
+                <div className="blank">
+                  <p>Nobody here yet</p>
+                  <button className="primary" onClick={() => goTo("share")}>
+                    Share your website
+                  </button>
+                </div>
+              )
+            ) : (
+              <table className="people-list">
+                <tbody>
+                  {shown.map((l) => (
+                    <tr key={l.id} aria-selected={l.id === openId} onClick={() => setOpenId(l.id)}>
+                      <td>
+                        <button className="plain" onClick={() => setOpenId(l.id)}>
+                          {l.name || l.email}
+                        </button>
+                      </td>
+                      <td className="quiet">{l.name ? l.email : ""}</td>
+                      <td>
+                        <span className="stage" data-stage={l.stage}>
+                          {stageLabel(l.stage)}
+                        </span>
+                      </td>
+                      <td className="quiet">{l.tags}</td>
+                      <td className="quiet">{timeAgo(l.captured_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
           {open && <LeadPanel key={open.id} lead={open} reload={load} close={() => setOpenId(null)} />}
-          {shown.length === 0 ? (
-            <p className="hint">Nobody is at this stage yet.</p>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>Added</th>
-                  <th>Email</th>
-                  <th>Name</th>
-                  <th>Stage</th>
-                  <th>Tags</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((l) => (
-                  <tr key={l.id}>
-                    <td>{new Date(l.captured_at).toLocaleString()}</td>
-                    <td>{l.email}</td>
-                    <td>{l.name}</td>
-                    <td>{stageLabel(l.stage)}</td>
-                    <td>{l.tags}</td>
-                    <td>
-                      <button onClick={() => setOpenId(l.id)}>Open</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </>
+        </div>
       )}
-      <More label="Numbers">
-        <Analytics venture={venture} />
-      </More>
-      <More label="Find companies that may need this">
-        <Prospector venture={venture} onAdded={() => void load()} />
-      </More>
     </>
   );
 }

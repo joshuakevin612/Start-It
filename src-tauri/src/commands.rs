@@ -318,6 +318,7 @@ pub async fn chat_send(
     }
     messages.push(Message { role: "user".into(), content: text.clone() });
     let request = ChatRequest {
+        purpose: "Answer a question about your files",
         system: system_prompt(&root, context.as_ref()),
         messages,
         max_tokens: 8192,
@@ -390,7 +391,7 @@ pub fn audit_verify(app: S) -> Result<bool> {
 
 #[tauri::command(async)]
 pub fn model_calls(app: S) -> Result<Vec<gateway::Call>> {
-    gateway::recent_calls(&app.db, 100)
+    gateway::recent_calls(&app.db, 500)
 }
 
 /// Human override: end every terminal and agent, and cancel every model request.

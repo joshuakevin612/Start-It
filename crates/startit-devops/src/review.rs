@@ -105,6 +105,7 @@ fn request(scope: Scope, diff: &PreparedDiff) -> ChatRequest {
     // The closing tag is defused so the diff cannot end its own data block.
     let body = diff.text.replace("</diff>", "<\\/diff>");
     ChatRequest {
+        purpose: "Look for problems in your changes",
         system: SYSTEM.into(),
         messages: vec![Message { role: "user".into(), content: format!("Review {}.{note}\n<diff>\n{body}\n</diff>", scope.describe()) }],
         max_tokens: 4096,

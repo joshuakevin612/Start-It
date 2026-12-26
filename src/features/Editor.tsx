@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { monaco } from "../lib/monaco";
 import { baseName } from "../lib/text";
 import { isDirty, useStore } from "../store";
-import logo from "../assets/logo.png";
 
 export default function EditorArea({ theme }: { theme: "dark" | "light" }) {
   const { tabs, active, workspace, activate, close, edit, save, applyProposal, openFolder } = useStore();
@@ -46,11 +45,11 @@ export default function EditorArea({ theme }: { theme: "dark" | "light" }) {
 
   return (
     <div className="editor-area">
-      <div className="tabs" role="tablist">
+      {tabs.length > 0 && <div className="tabs" role="tablist">
         {tabs.map((t) => (
           <div key={t.key} className={`tab${t.key === active ? " active" : ""}`}>
             <button role="tab" aria-selected={t.key === active} onClick={() => activate(t.key)} title={t.path}>
-              {t.kind === "diff" ? "Δ " : ""}
+              {t.kind === "diff" ? "Changes in " : ""}
               {baseName(t.path)}
               {isDirty(t) ? " ●" : ""}
             </button>
@@ -59,23 +58,15 @@ export default function EditorArea({ theme }: { theme: "dark" | "light" }) {
             </button>
           </div>
         ))}
-      </div>
+      </div>}
 
       {!tab && (
-        <div className="empty">
-          <img src={logo} width={112} height={112} alt="" />
-          <h2>START-IT</h2>
-          {workspace ? (
-            <p>
-              Click a file in the Files list on the left to edit it. Nothing is open right now.
-            </p>
-          ) : (
-            <>
-              <p>Open the folder where your project lives to start. Not sure? Create an empty folder in Windows and open it.</p>
-              <button className="primary" onClick={() => void openFolder()}>
-                Open a project folder
-              </button>
-            </>
+        <div className="blank">
+          <p>{workspace ? "Pick a file on the left to open it" : "Open the folder your project is in"}</p>
+          {!workspace && (
+            <button className="primary" onClick={() => void openFolder()}>
+              Open a project folder
+            </button>
           )}
         </div>
       )}
@@ -106,14 +97,14 @@ export default function EditorArea({ theme }: { theme: "dark" | "light" }) {
         <>
           <div className="diff-bar">
             <span title="Left: the file now. Right: how it would look after the change.">
-              {tab.title} — left is now, right is after the change
+              Left: how it is. Right: how it would be.
             </span>
             {tab.proposal && (
               <span className="actions">
                 <button className="primary" onClick={() => void applyProposal(tab.key)}>
-                  Apply this change to the file
+                  Use this change
                 </button>
-                <button onClick={() => void close(tab.key)}>Do not apply</button>
+                <button onClick={() => void close(tab.key)}>Don’t use it</button>
               </span>
             )}
           </div>

@@ -1,51 +1,52 @@
-import { Fragment } from "react";
-import { currentStep, journey } from "../../lib/journey";
+import { AppWindow, House, Lightbulb, MessageCircle, Palette, Quote, Scale, Send, Users, type LucideIcon } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import Tick from "../../components/Tick";
+import { currentStep, journey, type StepId } from "../../lib/journey";
+import IdeaMenu from "../launchpad/IdeaMenu";
 import { useJourneyFacts } from "./useJourney";
-import "./journey.css";
 
-/** Optional extras, shown under the step they help with. */
-const EXTRAS: Record<string, { view: string; label: string; hint: string }> = {
-  page: { view: "moodboard", label: "Choose a look", hint: "Optional: copy the colours and fonts of websites you like" },
-  talk: { view: "testimonials", label: "Kind words", hint: "Optional: collect testimonials and show them on your page" },
+const ICONS: Record<StepId, LucideIcon> = { idea: Lightbulb, test: Scale, page: AppWindow, share: Send, talk: Users };
+const EXTRAS: Partial<Record<StepId, { view: string; label: string; icon: LucideIcon }>> = {
+  page: { view: "moodboard", label: "Design", icon: Palette },
+  talk: { view: "testimonials", label: "Customer quotes", icon: Quote },
 };
 
 export default function PathRail({ view, go }: { view: string; go: (view: string) => void }) {
   const facts = useJourneyFacts((s) => s.facts);
   const steps = journey(facts);
   const current = currentStep(steps);
-  const plain = (id: string, label: string, hint: string) => (
-    <button className={view === id ? "active" : ""} title={hint} onClick={() => go(id)}>
-      {label}
+  const list = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<{ y: number; h: number } | null>(null);
+
+  // One highlight that slides to the page you pick.
+  useLayoutEffect(() => {
+    const el = list.current?.querySelector<HTMLElement>("button.active");
+    setAt(el ? { y: el.offsetTop, h: el.offsetHeight } : null);
+  }, [view]);
+
+  const item = (id: string, label: string, Icon: LucideIcon, state?: "done" | "current" | "todo") => (
+    <button key={id} className={view === id ? "active" : ""} data-state={state} aria-current={view === id ? "page" : undefined} onClick={() => go(id)}>
+      <Icon size={17} strokeWidth={1.6} aria-hidden="true" />
+      <span>{label}</span>
+      {state === "done" && <Tick />}
+      {state === "current" && <i className="dot" title="Next step" />}
     </button>
   );
+
   return (
     <>
-      {plain("start", "Home", "Where you are and what to do next")}
-      <p className="rail-label">Your path</p>
-      {steps.map((s) => (
-        <Fragment key={s.id}>
-          <button
-            className={view === s.view ? "active" : ""}
-            title={s.why}
-            data-mark={s.done ? "✓" : s.number}
-            data-state={s.done ? "done" : current?.id === s.id ? "current" : "todo"}
-            aria-current={view === s.view ? "page" : undefined}
-            onClick={() => go(s.view)}
-          >
-            {s.title}
-          </button>
-          {EXTRAS[s.id] && (
-            <button className={`sub${view === EXTRAS[s.id].view ? " active" : ""}`} title={EXTRAS[s.id].hint} onClick={() => go(EXTRAS[s.id].view)}>
-              {EXTRAS[s.id].label}
-            </button>
-          )}
-        </Fragment>
-      ))}
-      <p className="rail-label">Help</p>
-      {plain("cofounder", "Ask for advice", "Chat with an AI partner that knows your idea")}
-      <div className="rail-space" />
-      {plain("keys", "Keys & accounts", "Connect the accounts StartIt needs")}
-      {plain("settings", "Settings", "Options for how StartIt runs")}
+      <IdeaMenu />
+      <div className="rail-list" ref={list}>
+        {at && <div className="rail-pill" aria-hidden="true" style={{ transform: `translateY(${at.y}px)`, height: at.h }} />}
+        {item("start", "Home", House)}
+        <div className="rail-gap" />
+        {steps.map((s) => [
+          item(s.view, s.short, ICONS[s.id], s.done ? "done" : current?.id === s.id ? "current" : "todo"),
+          EXTRAS[s.id] && item(EXTRAS[s.id]!.view, EXTRAS[s.id]!.label, EXTRAS[s.id]!.icon),
+        ])}
+        <div className="rail-gap" />
+        {item("cofounder", "Advice", MessageCircle)}
+      </div>
     </>
   );
 }

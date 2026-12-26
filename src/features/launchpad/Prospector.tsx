@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import HowTo from "../../components/HowTo";
 import { launchpadApi, type Icp, type Prospect, type Venture } from "../../ipc/launchpad";
 import { useStore } from "../../store";
 import { Busy, useHasProvider, useJob } from "./common";
@@ -8,12 +7,12 @@ const FIELDS: { key: keyof Icp; label: string; help: string }[] = [
   { key: "who", label: "Who are they?", help: "For example: small plumbing firms that send paper invoices." },
   { key: "size", label: "How big are they?", help: "For example: 2 to 20 employees." },
   { key: "pain", label: "What problem do they have?", help: "The problem your idea solves for them." },
-  { key: "where_to_find", label: "Where could they be found?", help: "Directories, communities or signs that point to such a company." },
+  { key: "where_to_find", label: "Where could they be found?", help: "For example: local business listings or trade groups." },
   { key: "avoid", label: "Who should be left out?", help: "Optional." },
 ];
 
 const CHECK = {
-  confirmed: "Source checked: the company and the quote are on the page",
+  confirmed: "Checked: the company and the quote are on the page",
   partial: "Source opened: the company is on the page but the quote was not found",
   unconfirmed: "Not confirmed: the page could not be opened or does not mention the company",
 } as const;
@@ -95,16 +94,6 @@ export default function Prospector({ venture, onAdded }: { venture: Venture; onA
 
   return (
     <div className="prospector">
-      <HowTo
-        id="prospector"
-        what="StartIt searches the web for real companies that match the kind of customer you describe, then opens each page itself to check what was claimed. It never makes up a company or an email address."
-        steps={[
-          "Describe your ideal customer, or click “Write it for me” to start from your idea.",
-          "Click “Search the web”. This needs an AI account that can search the web (Claude or Gemini, for example); add one on the Keys page.",
-          "Read each result. “Source checked” means StartIt saw the company on the page. An email is shown only when it is written on the company's own website.",
-          "Click “Add to my people” to put a company with a found email on your list, then write to them yourself.",
-        ]}
-      />
       {hasProvider === false && <p className="hint">Add an AI account on the Keys page first.</p>}
       {icp && (
         <div className="lp-section">
@@ -124,7 +113,7 @@ export default function Prospector({ venture, onAdded }: { venture: Venture; onA
             <button className="primary" disabled={busy || !icp.who.trim()} onClick={() => void search()}>
               Search the web
             </button>
-            <Busy busy={busy} cancel={cancel} label="Working… a web search can take a minute" />
+            <Busy busy={busy} cancel={cancel} label="Working. A web search can take a minute" />
           </div>
         </div>
       )}
@@ -139,7 +128,7 @@ export default function Prospector({ venture, onAdded }: { venture: Venture; onA
             <section key={p.id} className="lp-section prospect">
               <div className="lp-section-head">
                 <h3>{p.company}</h3>
-                <span className={`pill ${p.source_check}`}>{p.source_check === "confirmed" ? "Source checked" : p.source_check === "partial" ? "Partly checked" : "Not confirmed"}</span>
+                <span className={`pill ${p.source_check}`}>{p.source_check === "confirmed" ? "Checked" : p.source_check === "partial" ? "Partly checked" : "Not confirmed"}</span>
               </div>
               <p>{p.why_fit}</p>
               <p className="hint">{CHECK[p.source_check]}.</p>
@@ -150,7 +139,7 @@ export default function Prospector({ venture, onAdded }: { venture: Venture; onA
               {p.contact_name && (
                 <p className="hint">
                   Possible contact: {p.contact_name}
-                  {p.contact_role ? `, ${p.contact_role}` : ""} — {p.name_on_page ? "this name is on a page StartIt opened" : "not confirmed on any page"}
+                  {p.contact_role ? `, ${p.contact_role}` : ""}. {p.name_on_page ? "This name is on a page StartIt opened." : "StartIt did not see this name on any page."}
                 </p>
               )}
               {p.email ? (
@@ -168,7 +157,7 @@ export default function Prospector({ venture, onAdded }: { venture: Venture; onA
                     Add to my people
                   </button>
                 )}
-                <button onClick={() => void copy(p.website)}>Copy the website address</button>
+                <button onClick={() => void copy(p.website)}>Copy website</button>
                 {p.status === "new" && <button onClick={() => void act(() => launchpadApi.dismissProspect(p.id))}>Hide</button>}
                 {p.status === "dismissed" && <button onClick={() => void act(() => launchpadApi.restoreProspect(p.id))}>Show again</button>}
               </div>

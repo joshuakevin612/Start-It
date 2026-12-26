@@ -5,12 +5,11 @@ import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef, useState } from "react";
 import HowTo from "../components/HowTo";
 import { api, type Session } from "../ipc";
-import { baseName } from "../lib/text";
 import { useStore } from "../store";
 
 const THEMES = {
-  dark: { background: "#101010", foreground: "#f0efed", cursor: "#2cc6e0", selectionBackground: "#1c4a54" },
-  light: { background: "#fbfcfb", foreground: "#101010", cursor: "#0b7285", selectionBackground: "#bde8f0" },
+  dark: { background: "#1a1d16", foreground: "#edefe6", cursor: "#ff8a57", selectionBackground: "#4a3527" },
+  light: { background: "#fcfcfa", foreground: "#161912", cursor: "#b93c0b", selectionBackground: "#ffd9c7" },
 };
 
 // The session lives in the backend; this view only renders it, so it can be re-attached any time.
@@ -107,8 +106,8 @@ export default function Terminals({ theme, visible }: { theme: "dark" | "light";
       <div className="tabs">
         {sessions.map((s, i) => (
           <div key={s.id} className={`tab${s.id === active ? " active" : ""}`}>
-            <button onClick={() => setActive(s.id)} title={s.cwd}>
-              {i + 1}: {s.title} · {baseName(s.cwd)}
+            <button onClick={() => setActive(s.id)} title={`${s.title} in ${s.cwd}`}>
+              Terminal {i + 1}
               {s.exit_code !== null ? " (finished)" : ""}
             </button>
             <button className="tab-close" title="Close this terminal and stop whatever is running in it" aria-label="Close this terminal" onClick={() => void close(s.id)}>
@@ -125,14 +124,14 @@ export default function Terminals({ theme, visible }: { theme: "dark" | "light";
           <div className="pad">
             <HowTo
               id="terminal"
-              what="A terminal is a text window where you type commands to the computer. You can build a whole project without ever using it, because the AI helpers on the Agents page get their own windows."
+              what="A terminal is a text window where you type commands to the computer. You can do everything in StartIt without it."
               steps={[
                 workspace ? "Click “New terminal” above." : "Open a project folder first, using the Files button on the left.",
-                "Type a command and press Enter. Tools like npm or git work here, in your project folder.",
+                "Type a command and press Enter. It runs in your project folder.",
                 "Click the × on its tab to close it.",
               ]}
             />
-            <p className="hint">No terminal is open. {workspace ? "Click “New terminal” above if you need one." : "Open a project folder to be able to start one."}</p>
+            <p className="hint">{workspace ? "No terminal is open." : "Open a project folder first."}</p>
           </div>
         )}
         {sessions.map((s) => (

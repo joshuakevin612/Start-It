@@ -112,6 +112,7 @@ pub async fn start(db: &Db, venture_id: &str, idea: &str, cancel: &CancellationT
     let (mut brief, _model) = llm::json_call(
         db,
         cancel,
+        "Write up your idea",
         &start_system(),
         &format!("The founder's idea:\n{}", fence("idea", &idea)),
         2048,
@@ -193,7 +194,7 @@ pub async fn next_question(db: &Db, venture_id: &str, cancel: &CancellationToken
         fence("history", &serde_json::to_string_pretty(&asked).unwrap_or_default())
     );
     let thin_for_parse = thin.clone();
-    let (question, model) = llm::json_call(db, cancel, &question_system(), &user, 1024, move |v| {
+    let (question, model) = llm::json_call(db, cancel, "Think of a question about your idea", &question_system(), &user, 1024, move |v| {
         let done = v.get("done").and_then(|d| d.as_bool()).unwrap_or(false);
         let text = |k: &str| v.get(k).and_then(|x| x.as_str()).map(|s| clean(s, 1500)).unwrap_or_default();
         let mut topic = text("topic").to_lowercase();
@@ -269,7 +270,7 @@ pub async fn answer(
         fence("answer", &answer)
     );
     let old = current.brief.clone();
-    let (merged, _model) = llm::json_call(db, cancel, &merge_system(), &user, 2048, move |v| {
+    let (merged, _model) = llm::json_call(db, cancel, "Add your answer to the write-up", &merge_system(), &user, 2048, move |v| {
         let mut b = Brief::from_model(&v)?;
         // The model must not erase what the founder already said.
         for f in FIELDS {

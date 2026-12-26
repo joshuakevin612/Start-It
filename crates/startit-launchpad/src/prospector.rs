@@ -99,7 +99,7 @@ fn brief_text(db: &Db, venture_id: &str) -> Result<String> {
             v.name,
             serde_json::to_string(&b.brief).unwrap_or_default()
         )),
-        _ => Err(Error::Invalid("describe your idea first (Describe your idea), so there is something to search for".into())),
+        _ => Err(Error::Invalid("describe your idea first, on the Idea page, so there is something to search for".into())),
     }
 }
 
@@ -112,7 +112,7 @@ pub async fn draft_icp(db: &Db, venture_id: &str, cancel: &CancellationToken) ->
          Reply with only this JSON object: {{\"who\":\"...\",\"size\":\"...\",\"pain\":\"...\",\"where_to_find\":\"...\",\"avoid\":\"...\"}}. \
          Use plain words. Leave a field empty if the brief gives nothing to go on."
     );
-    let (icp, _) = json_call(db, cancel, &system, &fence("brief", &brief), 1200, |v| from_value::<Icp>(v)?.cleaned()).await?;
+    let (icp, _) = json_call(db, cancel, "Describe your ideal customer", &system, &fence("brief", &brief), 1200, |v| from_value::<Icp>(v)?.cleaned()).await?;
     save_icp(db, venture_id, icp)
 }
 
@@ -306,7 +306,7 @@ pub async fn search(db: &Db, venture_id: &str, cancel: &CancellationToken) -> Re
         fence("ideal_customer", &serde_json::to_string(&icp).unwrap_or_default()),
         fence("known_websites", &known.join("\n")),
     );
-    let (raw, _) = json_call_with(db, cancel, &system, &ask, 4096, true, parse_candidates).await?;
+    let (raw, _) = json_call_with(db, cancel, "Search the web for companies", &system, &ask, 4096, true, parse_candidates).await?;
     let mut seen: Vec<String> = known.iter().filter_map(|w| parse_web_url(w)).map(|u| site_key(&u)).collect();
     let mut found = Vec::new();
     for c in raw.into_iter().filter_map(to_candidate) {

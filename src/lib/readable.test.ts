@@ -3,7 +3,8 @@ import { plainAction, plainActor, plainTarget } from "./readable";
 
 describe("plain words for the record", () => {
   it("spells out actions and names the owner", () => {
-    expect(plainAction("landing.set_design")).toBe("Landing set design");
+    expect(plainAction("landing.design")).toBe("Changed the website’s design");
+    expect(plainAction("something.new_here")).toBe("Something new here");
     expect(plainActor("user")).toBe("You");
     expect(plainActor("agent:worker")).toBe("Worker");
   });

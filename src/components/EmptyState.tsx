@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { goTo } from "../nav";
 import { useStore } from "../store";
-import "./components.css";
 
 /** Says what to do next, with a button where one helps. */
 export default function EmptyState({ children, action, onAction, pad }: { children: ReactNode; action?: string; onAction?: () => void; pad?: boolean }) {

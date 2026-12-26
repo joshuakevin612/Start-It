@@ -1,51 +1,47 @@
-import More from "../../components/More";
-import { useCodeMode } from "../../nav";
+import { Monitor, Smartphone } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  launchpadApi,
-  type BriefState,
-  type DesignProfile,
-  type LandingContent,
-  type LandingPage,
-  type LandingRevision,
-  type SiteFile,
-  type Venture,
-} from "../../ipc/launchpad";
 import HowTo from "../../components/HowTo";
+import More from "../../components/More";
+import { Segments } from "../../components/Tabs";
 import Term from "../../components/Term";
-import { goTo } from "../../nav";
+import { launchpadApi, type BriefState, type DesignProfile, type LandingContent, type LandingRevision, type SiteFile, type Venture } from "../../ipc/launchpad";
+import { goTo, useCodeMode } from "../../nav";
 import { useStore } from "../../store";
+import PageBar from "../journey/PageBar";
 import Publish from "./Publish";
-import { Busy, ProviderNotice, Section, StaleBanner, useJob } from "./common";
+import SitePreview, { loadSite, useSites, type Device } from "./SitePreview";
+import { Busy, ProviderNotice, StaleBanner, useJob } from "./common";
 import { splitLines, timeAgo } from "./lib";
 
 export default function Landing({ venture }: { venture: Venture }) {
   const codeMode = useCodeMode((c) => c.on);
   const { fail, say, ask } = useStore();
-  const [page, setPage] = useState<LandingPage | null>(null);
+  // The last page read is shown at once, which also lets it travel here from Home.
+  const site = useSites((x) => x.sites[venture.id]);
+  const page = site?.page ?? null;
+  const html = site?.html ?? "";
+  const [device, setDevice] = useState<Device>("computer");
   const [brief, setBrief] = useState<BriefState | null>(null);
   const [profiles, setProfiles] = useState<DesignProfile[]>([]);
   const [revisions, setRevisions] = useState<LandingRevision[]>([]);
   const [files, setFiles] = useState<SiteFile[]>([]);
-  const [draft, setDraft] = useState<LandingContent | null>(null);
-  const [html, setHtml] = useState("");
-  const [profileId, setProfileId] = useState<number | null>(null);
+  const [draft, setDraft] = useState<LandingContent | null>(page?.content ?? null);
+  const [profileId, setProfileId] = useState<number | null>(page?.design_profile_id ?? null);
   const [instruction, setInstruction] = useState("");
   const job = useJob();
   const id = venture.id;
 
   const load = useCallback(async () => {
     try {
-      const [p, b, pr] = await Promise.all([launchpadApi.landing(id), launchpadApi.brief(id), launchpadApi.profiles()]);
-      setPage(p);
+      const [found, b, pr] = await Promise.all([loadSite(id), launchpadApi.brief(id), launchpadApi.profiles()]);
+      const p = found?.page ?? null;
       setBrief(b);
       setProfiles(pr);
       setDraft(p?.content ?? null);
       setProfileId(p?.design_profile_id ?? null);
       if (p) {
-        const [r, h, f] = await Promise.all([launchpadApi.landingRevisions(p.id), launchpadApi.landingPreview(p.id), launchpadApi.landingFiles(p.id)]);
+        const [r, f] = await Promise.all([launchpadApi.landingRevisions(p.id), launchpadApi.landingFiles(p.id)]);
         setRevisions(r);
-        setHtml(h);
         setFiles(f);
       }
     } catch (e) {
@@ -55,17 +51,12 @@ export default function Landing({ venture }: { venture: Venture }) {
   useEffect(() => void load(), [load]);
 
   const dirty = useMemo(() => !!page && !!draft && JSON.stringify(page.content) !== JSON.stringify(draft), [page, draft]);
-  // The pop-up shadow around the preview takes the page's own accent colour, so it changes with every design.
-  const previewShade = useMemo(() => {
-    const accent = /--accent:\s*(#[0-9a-f]{3,8})/i.exec(html)?.[1];
-    return accent ? ({ "--shade": accent, borderColor: accent } as React.CSSProperties) : undefined;
-  }, [html]);
   const patch = (f: (d: LandingContent) => LandingContent) => setDraft((d) => (d ? f(structuredClone(d)) : d));
 
   async function generate() {
-    if (page && (await ask("Write the page again from your latest brief? Your current text is not lost: it stays in the list of earlier versions, and you can bring it back.", { confirmLabel: "Write it again" })) === null) return;
+    if (page && (await ask("Write the website again from your latest write-up? The current version is kept under “Earlier versions”.", { confirmLabel: "Write it again" })) === null) return;
     const r = await job.run((rid) => launchpadApi.generateLanding(id, profileId, rid));
-    if (r) say("Your landing page is written");
+    if (r) say("Your website is written");
     await load();
   }
   async function aiEdit() {
@@ -73,13 +64,13 @@ export default function Landing({ venture }: { venture: Venture }) {
     const r = await job.run((rid) => launchpadApi.editLanding(page.id, instruction, rid));
     if (r) {
       setInstruction("");
-      say("Page changed as you asked");
+      say("Changed");
     }
     await load();
   }
   async function saveDraft() {
     if (!page || !draft) return;
-    await launchpadApi.saveLanding(page.id, draft).then(() => say("Your edits are saved"), fail);
+    await launchpadApi.saveLanding(page.id, draft).then(() => say("Saved"), fail);
     await load();
   }
   async function design(next: number | null) {
@@ -94,10 +85,10 @@ export default function Landing({ venture }: { venture: Venture }) {
   }
 
   const picker = (
-    <label>
-      Look of the page (from “Choose a look”)
+    <label className="look-pick">
+      <span>Design</span>
       <select value={profileId ?? ""} onChange={(e) => void design(e.target.value ? Number(e.target.value) : null)}>
-        <option value="">Standard look</option>
+        <option value="">Standard</option>
         {profiles.map((p) => (
           <option key={p.id} value={p.id}>
             {p.name}
@@ -106,140 +97,135 @@ export default function Landing({ venture }: { venture: Venture }) {
       </select>
     </label>
   );
+  const help = (
+    <HowTo
+      id="landing"
+      what={
+        <>
+          A one-page <Term k="landing">website</Term> that explains your idea and asks visitors for their email. The AI writes only from your write-up. It may not invent customer quotes, numbers or prices.
+        </>
+      }
+      steps={["Ask for a change in your own words, or open “Edit the words”.", "Pick a design, or make one on the Design page.", <>Publish when you like it. That needs a <Term k="vercel">Vercel</Term> connection from the Keys page.</>]}
+    />
+  );
+
+  if (site === undefined) return <PageBar title="Website" view="landing" />;
+
+  if (!page)
+    return (
+      <>
+        <PageBar title="Website" view="landing">
+          {help}
+        </PageBar>
+        <div className={`panel site-new${job.busy ? " is-writing" : ""}`}>
+          <div className="site-ghost" aria-hidden="true">
+            <i /><i /><i /><i /><i /><i />
+          </div>
+          <div className="site-new-do">
+            <ProviderNotice />
+            {!brief ? null : !brief.latest ? (
+              <>
+                <h2>Your write-up comes first</h2>
+                <button className="primary" onClick={() => goTo("venture")}>
+                  Go to Idea
+                </button>
+              </>
+            ) : (
+              <>
+                {picker}
+                <button className="primary" disabled={job.busy} onClick={() => void generate()}>
+                  Write my website
+                </button>
+                <Busy busy={job.busy} cancel={job.cancel} label="Writing" />
+              </>
+            )}
+          </div>
+        </div>
+      </>
+    );
 
   return (
     <>
-      <h2>Your web page</h2>
-      <HowTo
-        id="landing"
-        what={
-          <>
-            A <Term k="landing">landing page</Term> is a one-page website that explains your idea and asks visitors for their email. The AI writes the words from your write-up (it is not allowed to invent testimonials, customer numbers, logos, awards or prices), and StartIt builds the page itself.
-          </>
-        }
-        steps={[
-          "Finish “Describe your idea” first. If you like, pick a look under “Choose a look”.",
-          "Click “Write the landing page”. The preview appears below.",
-          "To change wording yourself, open “Edit the words myself” and click “Save my edits”. Or type a request such as “make the headline shorter” and click “Make this change”.",
-          <>When you like it, scroll to “Publish”. You need <Term k="vercel">Vercel</Term> connected on the Keys page first; StartIt sets up the private storage for sign-ups itself. Publishing puts the page on the public internet.</>,
-        ]}
-      />
-      <StaleBanner items={brief?.stale ?? []} kind="landing" what="landing page" />
-      <ProviderNotice />
-
-      {!page ? (
-        <Section title="Create the page">
-          {!brief?.latest ? (
-            <div className="empty-state">
-              <p>Describe your idea first. The page is written from it.</p>
-              <button className="primary" onClick={() => goTo("venture")}>
-                Describe your idea
+      <PageBar title="Website" view="landing" note={page.live_url ? page.live_url.replace(/^https?:\/\//, "") : "Not published"}>
+        <Segments
+          role="radio"
+          label="Preview size"
+          value={device}
+          onPick={setDevice}
+          items={[
+            { id: "computer", label: <><Monitor size={16} strokeWidth={1.6} aria-hidden="true" />Computer</> },
+            { id: "phone", label: <><Smartphone size={16} strokeWidth={1.6} aria-hidden="true" />Phone</> },
+          ]}
+        />
+        {help}
+      </PageBar>
+      <div className="studio">
+        <SitePreview html={html} device={device} busy={job.busy} />
+        <aside className="panel tools">
+          <StaleBanner items={brief?.stale ?? []} kind="landing" what="website" />
+          <ProviderNotice />
+          <form className="lp-inline" onSubmit={(e) => (e.preventDefault(), void aiEdit())}>
+            <label>
+              <span>Ask for a change</span>
+              <input value={instruction} placeholder="Make the headline shorter" onChange={(e) => setInstruction(e.target.value)} />
+            </label>
+            <button disabled={job.busy || dirty || !instruction.trim()}>Change it</button>
+            <Busy busy={job.busy} cancel={job.cancel} label="Working" />
+          </form>
+          {dirty && <p className="hint">Save your own edits first.</p>}
+          {picker}
+          <Publish page={page} onDeployed={() => void load()} />
+          <div className="tool-more">
+            <More label="Edit the words">
+              {draft && <CopyForm d={draft} patch={patch} />}
+            </More>
+            <More label="Earlier versions">
+              <ul className="rows">
+                {revisions.map((r, i) => (
+                  <li key={r.id}>
+                    <span>{r.instruction}</span>
+                    <span className="quiet">{timeAgo(r.at)}</span>
+                    <button className="plain" disabled={i === 0 && !dirty} onClick={() => void restore(r)}>
+                      {i === 0 ? "Current" : "Bring back"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </More>
+            <More label="Start over">
+              <button disabled={job.busy} onClick={() => void generate()}>
+                Write it again
+              </button>
+            </More>
+            {codeMode && (
+              <More label="Technical details">
+                <p className="hint">
+                  The form posts to <code>/api/lead</code>, a Vercel function that saves each sign-up in a private Blob store. The site map uses {page.live_url ? "the live address" : `https://${page.slug}.vercel.app, a guess until the first publish`}.
+                </p>
+                <ul className="rows">
+                  {files.map((f) => (
+                    <li key={f.path}>
+                      <code>{f.path}</code>
+                      <span className="quiet">{f.bytes} bytes</span>
+                    </li>
+                  ))}
+                </ul>
+              </More>
+            )}
+          </div>
+          {dirty && (
+            <div className="save-bar">
+              <span>Not saved</span>
+              <button className="plain" onClick={() => setDraft(page.content)}>
+                Undo
+              </button>
+              <button className="primary" onClick={() => void saveDraft()}>
+                Save
               </button>
             </div>
-          ) : (
-            <>
-              <div className="lp-form">{picker}</div>
-              <div className="actions lp-row">
-                <button className="primary" disabled={job.busy} onClick={() => void generate()}>
-                  Write the landing page
-                </button>
-                <Busy busy={job.busy} cancel={job.cancel} label="Writing… " />
-              </div>
-            </>
           )}
-        </Section>
-      ) : (
-        <>
-          <div className="lp-form">{picker}</div>
-          <div className="actions lp-row">
-            <button disabled={job.busy} onClick={() => void generate()}>
-              Write it again
-            </button>
-            <Busy busy={job.busy} cancel={job.cancel} label="Working… " />
-            <span className="hint">
-              Updated {timeAgo(page.updated_at)} · {page.live_url ? `live at ${page.live_url}` : "not published yet"}
-            </span>
-          </div>
-          <div className="lp-inline">
-            <input value={instruction} placeholder="For example: make the headline shorter" onChange={(e) => setInstruction(e.target.value)} />
-            <button className="primary" disabled={job.busy || dirty || !instruction.trim()} onClick={() => void aiEdit()}>
-              Make this change
-            </button>
-          </div>
-          {dirty && <p className="hint">You have edits that are not saved. Save them or undo them before asking for a change in words.</p>}
-
-          <Section title="Preview" aside={<span className="hint">The sign-up form is switched off in this preview.</span>}>
-            <iframe className="lp-preview" title="Landing page preview" sandbox="" srcDoc={html} style={previewShade} />
-          </Section>
-
-          <More label="Edit the words myself">
-              <Section
-                title="Words on the page"
-                aside={
-                  <div className="actions">
-                    <button disabled={!dirty} onClick={() => setDraft(page.content)}>
-                      Undo my edits
-                    </button>
-                    <button className="primary" disabled={!dirty} onClick={() => void saveDraft()}>
-                      Save my edits
-                    </button>
-                  </div>
-                }
-              >
-                {draft && <CopyForm d={draft} patch={patch} />}
-              </Section>
-          </More>
-
-          <Publish page={page} onDeployed={() => void load()} />
-
-          <More label="Earlier versions of the page">
-          <Section title="Earlier versions of the page">
-            <table>
-              <tbody>
-                {revisions.map((r, i) => (
-                  <tr key={r.id}>
-                    <td>{timeAgo(r.at)}</td>
-                    <td>{r.instruction}</td>
-                    <td>
-                      <button disabled={i === 0 && !dirty} onClick={() => void restore(r)}>
-                        {i === 0 ? "Current" : "Bring this back"}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Section>
-          </More>
-
-          <More label="How the sign-up form works">
-          <Section title="How the sign-up form works">
-            <p className="hint">
-              When a visitor fills in the form, their email (and name or message if you ask for them) is saved privately in your Vercel account, where only you can read it. Later you click “Check for new sign-ups” to bring them in.
-            </p>
-            {codeMode && (<details>
-              <summary>Technical details</summary>
-              <p className="hint">
-                The form posts to <code>/api/lead</code>, a Vercel function that saves each submission as a file under <code>leads/</code> in a private Blob store. StartIt creates that store and connects it to the site when you publish; the function signs in with the short-lived token Vercel provides (or with a <code>BLOB_READ_WRITE_TOKEN</code> if you added one by hand). The site map and robots files use{" "}
-                {page.live_url ? "the live address" : `https://${page.slug}.vercel.app, which is only a guess until the first publish`}.
-              </p>
-              <table>
-                <tbody>
-                  {files.map((f) => (
-                    <tr key={f.path}>
-                      <td>
-                        <code>{f.path}</code>
-                      </td>
-                      <td>{f.bytes} bytes</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </details>)}
-          </Section>
-          </More>
-        </>
-      )}
+        </aside>
+      </div>
     </>
   );
 }
@@ -256,7 +242,7 @@ function CopyForm({ d, patch }: { d: LandingContent; patch: (f: (d: LandingConte
     </label>
   );
   return (
-    <div className="lp-fieldset" style={{ border: "none", padding: 0 }}>
+    <div className="copy-form">
       {text("Page title", d.title, (x, v) => (x.title = v))}
       {text("Short description shown in search results", d.meta_description, (x, v) => (x.meta_description = v), 2)}
       <fieldset className="lp-fieldset">

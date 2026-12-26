@@ -1,23 +1,24 @@
+import { X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { api, type AgentSpec, type Bay } from "../../ipc";
 import { PRESETS } from "../../lib/agents";
-import More from "../../components/More";
-import HowTo from "../../components/HowTo";
-import Term from "../../components/Term";
+import { HELPER_ROLES, helperName } from "../../lib/names";
+import { Segments } from "../../components/Tabs";
 import { useStore } from "../../store";
 import { TerminalView } from "../Terminals";
 import SpecPicker from "./SpecPicker";
 
-const ROLE = { solo: "single helper", lead: "Lead", maker: "Maker", critic: "Critic" } as const;
+const TEAM = ["lead", "maker", "critic"] as const;
 
 type Props = { workspaceId: string; bays: Bay[]; theme: "dark" | "light"; visible: boolean; reload: () => void };
 
+/** Start one helper or a team, and watch each one in its own window. */
 export default function Bays({ workspaceId, bays, theme, visible, reload }: Props) {
   const { fail, ask } = useStore();
+  const [kind, setKind] = useState<"one" | "team">("one");
   const [spec, setSpec] = useState<AgentSpec>(PRESETS[0].spec);
   const [name, setName] = useState("");
-  const [prompt, setPrompt] = useState("");
-  const [goal, setGoal] = useState("");
+  const [text, setText] = useState("");
   const [makers, setMakers] = useState(2);
   const [busy, setBusy] = useState(false);
 
@@ -32,90 +33,93 @@ export default function Bays({ workspaceId, bays, theme, visible, reload }: Prop
     reload();
   }
 
-  const openBay = (e: FormEvent) => {
+  const start = (e: FormEvent) => {
     e.preventDefault();
-    void run(() => api.bayOpen(workspaceId, name, spec, prompt.trim() || null));
-  };
-  const startSquad = () =>
     void run(async () => {
-      await api.squadStart(workspaceId, spec, makers, goal);
-      setGoal("");
+      if (kind === "team") await api.squadStart(workspaceId, spec, makers, text);
+      else await api.bayOpen(workspaceId, name, spec, text.trim() || null);
+      setText("");
+      setName("");
     });
+  };
 
   async function close(bay: Bay) {
-    if (bay.exit_code === null && (await ask(`Close "${bay.name}"? The helper stops right away, and anything it was in the middle of is not finished.`, { confirmLabel: "Close this Bay" })) === null) return;
+    if (bay.exit_code === null && (await ask(`Stop ${helperName(bay.name)}? Anything it is in the middle of stays unfinished.`, { confirmLabel: "Stop this helper" })) === null) return;
     await run(() => api.ptyClose(bay.id));
   }
 
   return (
-    <div className="bays">
-      <div className="bay-controls">
-        <HowTo
-          id="agents-bays"
-          what={
-            <>
-              A <Term k="bay">Bay</Term> is a window where one AI helper (an <Term k="agent">agent</Term> such as Claude Code) works on your project. You can open
-              several at once. A <Term k="squad">Squad</Term> opens a whole team for one goal.
-            </>
-          }
-          steps={[
-            "Pick the AI helper you use. It must already be installed on this computer; if its window says the program was not found, install it first.",
-            "Click “Open a Bay”. You can type a first instruction, or leave it empty and talk to the helper inside its window.",
-            "If a Bay asks you to sign in or to trust the folder, click inside it and answer yourself. StartIt never types that for you.",
-            "To get a whole team working on one goal, write the goal in the second row and click “Start the Squad”.",
+    <>
+      <form className="panel start-helper" onSubmit={start}>
+        <Segments
+          role="radio"
+          label="One helper or a team"
+          value={kind}
+          onPick={setKind}
+          items={[
+            { id: "one", label: "One helper" },
+            { id: "team", label: "A team" },
           ]}
         />
-        <form className="agent-form" onSubmit={openBay}>
-          <SpecPicker spec={spec} onChange={setSpec} />
-          <button className="primary" disabled={busy || !spec.command.trim()}>
-            Open a Bay
-          </button>
-          <More label="Bay options">
-          <label>
-            Name for this Bay (optional)
-            <input value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label className="wide">
-            First instruction (optional)
-            <input value={prompt} onChange={(e) => setPrompt(e.target.value)} />
-          </label>
-          </More>
-        </form>
-        <More label="Start a whole team">
-        <div className="agent-form">
-          <label className="wide">
-            Goal for the team
-            <input value={goal} onChange={(e) => setGoal(e.target.value)} />
-          </label>
-          <label>
-            Number of Makers
-            <input type="number" min={1} max={4} value={makers} onChange={(e) => setMakers(Number(e.target.value) || 1)} />
-          </label>
-          <button className="primary" disabled={busy || !goal.trim() || !spec.command.trim()} onClick={startSquad}>
-            Start the Squad
-          </button>
+        <label>
+          <span>{kind === "team" ? "What should the team achieve?" : "What should it do?"}</span>
+          <textarea rows={4} value={text} placeholder={kind === "team" ? "Add a contact page and test it" : "Optional. You can also type in its window"} onChange={(e) => setText(e.target.value)} />
+        </label>
+        {kind === "team" && (
+          <>
+            <ul className="team">
+              {TEAM.map((r) => (
+                <li key={r}>
+                  <b>{r === "maker" ? `${makers} ${makers === 1 ? "Builder" : "Builders"}` : HELPER_ROLES[r].name}</b>
+                  <span className="quiet">{r === "maker" && makers > 1 ? "Do the work" : HELPER_ROLES[r].does}</span>
+                </li>
+              ))}
+            </ul>
+            <label>
+              <span>How many Builders</span>
+              <input type="number" min={1} max={4} value={makers} onChange={(e) => setMakers(Math.min(4, Math.max(1, Number(e.target.value) || 1)))} />
+            </label>
+          </>
+        )}
+        <SpecPicker spec={spec} onChange={setSpec}>
+          {kind === "one" && (
+            <label>
+              <span>Name for this helper</span>
+              <input value={name} placeholder="Optional" onChange={(e) => setName(e.target.value)} />
+            </label>
+          )}
+        </SpecPicker>
+        <button className="primary" disabled={busy || !spec.command.trim() || (kind === "team" && !text.trim())}>
+          {busy ? "Starting…" : kind === "team" ? "Start the team" : "Start helper"}
+        </button>
+      </form>
+      {bays.length === 0 ? (
+        <div className="panel blank">
+          <p>Helpers you start work here</p>
         </div>
-        </More>
-      </div>
-      {bays.length === 0 && <p className="hint pad">No Bay is open yet.</p>}
-      <div className="bay-grid" hidden={bays.length === 0}>
-        {bays.map((bay) => (
-          <section key={bay.id} className="bay">
-            <header>
-              <strong>{bay.name}</strong>
-              <span className={bay.exit_code === null ? "ok" : "hint"} title={bay.command}>
-                {ROLE[bay.role]} · {bay.exit_code !== null ? "finished" : bay.waiting_prompt ? "starting up" : "working"}
-              </span>
-              <button title="Close this Bay and stop the helper" aria-label={`Close ${bay.name}`} onClick={() => void close(bay)}>
-                ×
-              </button>
-            </header>
-            <div className="terminal-area">
-              <TerminalView id={bay.id} theme={theme} visible={visible} focus={false} />
-            </div>
-          </section>
-        ))}
-      </div>
-    </div>
+      ) : (
+        <div className="bay-grid">
+          {bays.map((bay) => {
+            const state = bay.exit_code !== null ? "Finished" : bay.waiting_prompt ? "Starting" : "Working";
+            return (
+              <section key={bay.id} className="bay">
+                <header>
+                  <strong>{helperName(bay.name)}</strong>
+                  <span className="quiet" title={HELPER_ROLES[bay.role].does}>{bay.role === "solo" ? "" : HELPER_ROLES[bay.role].does}</span>
+                  <span className="bay-state" data-state={state}>{state}</span>
+                  <button className="icon" title="Stop and close" aria-label={`Close ${helperName(bay.name)}`} onClick={() => void close(bay)}>
+                    <X size={15} strokeWidth={1.6} />
+                  </button>
+                </header>
+                <div className="terminal-area">
+                  <TerminalView id={bay.id} theme={theme} visible={visible} focus={false} />
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </>
   );
 }
+

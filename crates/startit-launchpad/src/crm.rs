@@ -221,7 +221,7 @@ pub async fn draft(db: &Db, lead_id: i64, reply: &str, cancel: &CancellationToke
         history.join(" | "),
         if reply.is_empty() { "none" } else { &reply },
     );
-    let (draft, _) = json_call(db, cancel, &system, &fence("facts", &facts), 1500, |v| {
+    let (draft, _) = json_call(db, cancel, "Draft an email", &system, &fence("facts", &facts), 1500, |v| {
         parse_draft(v, !reply.is_empty(), live.as_deref())
     })
     .await?;

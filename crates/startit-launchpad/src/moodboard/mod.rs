@@ -194,6 +194,7 @@ async fn design_notes(db: &Db, tokens: &Tokens, sources: &[Source], cancel: &Can
         fence("headings", &headings.join("\n"))
     );
     let request = ChatRequest {
+        purpose: "Describe a design you like",
         system: NOTES_SYSTEM.into(),
         messages: vec![Message { role: "user".into(), content: user }],
         max_tokens: 700,
@@ -387,7 +388,7 @@ pub async fn refine(db: &Db, id: i64, instruction: &str, cancel: &CancellationTo
         fence("tokens", &serde_json::to_string_pretty(&profile.tokens).unwrap_or_default()),
         fence("instruction", &instruction)
     );
-    let (tokens, _) = llm::json_call(db, cancel, REFINE_SYSTEM, &user, 3000, |v| {
+    let (tokens, _) = llm::json_call(db, cancel, "Adjust a design", REFINE_SYSTEM, &user, 3000, |v| {
         let v = match v.get("tokens") {
             Some(inner) if inner.is_object() => inner.clone(),
             _ => v,

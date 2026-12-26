@@ -1,12 +1,8 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import logo from "./assets/logo.png";
-import Starfield from "./Starfield";
-import Loader from "./Loader";
+import { AppWindow, Bot, ChartNoAxesColumn, CircleCheck, Files, History, House, KeyRound, ListTodo, Moon, OctagonX, PenLine, ScrollText, Search as Lens, Settings as Gear, Sun, type LucideIcon } from "lucide-react";
 import Jump from "./components/Jump";
-import Buddy from "./Buddy";
-import Where from "./Where";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Agents from "./features/agents/Agents";
 import Assistant from "./features/Assistant";
 import Audit from "./features/Audit";
@@ -24,7 +20,8 @@ import PathRail from "./features/journey/PathRail";
 import { useJourneyWatch } from "./features/journey/useJourney";
 import Terminals from "./features/Terminals";
 import { api } from "./ipc";
-import { GOTO_EVENT, useCodeMode } from "./nav";
+import { withTransition } from "./lib/transition";
+import { GOTO_EVENT, useCodeMode, type Goto } from "./nav";
 import { isDirty, useStore } from "./store";
 
 type Mode = "forge" | "launchpad";
@@ -32,45 +29,51 @@ type View = "start" | "explorer" | "search" | "git" | "agents" | "keys" | "setti
 const FORGE_VIEWS: { id: View; label: string }[] = [
   { id: "explorer", label: "Files" },
   { id: "search", label: "Search" },
-  { id: "git", label: "Git" },
-  { id: "agents", label: "Agents" },
+  { id: "git", label: "Saved versions" },
+  { id: "agents", label: "AI helpers" },
   ...DEVOPS_VIEWS,
 ];
 const START_VIEW: { id: View; label: string } = { id: "start", label: "Home" };
 /** Where Ctrl+K can take you, by the names on screen. */
 const PLACES = [
   { id: "start", label: "Home" },
-  { id: "venture", label: "Describe your idea" },
-  { id: "warroom", label: "Test your idea" },
-  { id: "landing", label: "Put your page online" },
-  { id: "moodboard", label: "Choose a look" },
-  { id: "share", label: "Share your page" },
-  { id: "leads", label: "Talk to people" },
-  { id: "testimonials", label: "Kind words" },
-  { id: "cofounder", label: "Ask for advice" },
-  { id: "keys", label: "Keys and accounts" },
+  { id: "venture", label: "Idea" },
+  { id: "warroom", label: "Review" },
+  { id: "landing", label: "Website" },
+  { id: "moodboard", label: "Design" },
+  { id: "share", label: "Share" },
+  { id: "leads", label: "People" },
+  { id: "testimonials", label: "Customer quotes" },
+  { id: "cofounder", label: "Advice" },
+  { id: "keys", label: "Keys" },
   { id: "settings", label: "Settings" },
 ];
+/** The menu of the coding tools, in groups: your files, the work, telling the world, the app itself. */
+const FORGE_ICONS: Record<string, LucideIcon> = {
+  start: House, explorer: Files, search: Lens, git: History, agents: Bot, board: ListTodo, dashboard: ChartNoAxesColumn, tests: CircleCheck,
+  deploy: AppWindow, shiplog: PenLine, keys: KeyRound, settings: Gear, audit: ScrollText,
+};
+const GROUP_STARTS = new Set(["explorer", "agents", "deploy", "keys"]);
 /** Plain explanations shown when you hover a button on the left bar. */
 const RAIL_HINTS: Record<string, string> = {
   start: "Where you are and what to do next",
   explorer: "Browse and edit the files of your project",
   search: "Find words inside your project's files",
-  git: "Saved versions of your project (Git)",
-  agents: "AI helpers that work on your project: windows, teams, approvals and schedules",
-  board: "Your to-do board for the project",
-  dashboard: "Numbers about your project, counted from real activity",
-  tests: "Check that your project still works",
-  deploy: "Put your website on the internet with Vercel",
-  shiplog: "Turn what you built into a post for LinkedIn",
-  keys: "Add the keys and accounts StartIt needs",
-  settings: "Options for how StartIt runs",
-  audit: "A permanent record of everything StartIt did",
+  git: "Save your project at this moment, and see earlier versions",
+  agents: "AI programs that work on your project for you",
+  board: "What still has to happen in this project",
+  dashboard: "How the project is going",
+  tests: "Find out if your project still works",
+  deploy: "Your websites and each time they were published",
+  shiplog: "Write a LinkedIn post about what you built",
+  keys: "Connect your AI and other accounts",
+  settings: "How StartIt runs",
+  audit: "Everything StartIt and your helpers did",
 };
 const SHARED_VIEWS: { id: View; label: string }[] = [
   { id: "keys", label: "Keys" },
   { id: "settings", label: "Settings" },
-  { id: "audit", label: "Audit" },
+  { id: "audit", label: "Activity" },
 ];
 const isDevops = (v: View): v is DevopsView => DEVOPS_VIEWS.some((d) => d.id === v);
 const isLaunchpad = (v: View): v is LaunchpadView => LAUNCHPAD_VIEWS.some((d) => d.id === v);
@@ -132,7 +135,15 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 
 export default function App() {
   const { workspace, git, error, notice, setWorkspace, fail, say, ask, refresh } = useStore();
-  const [view, setView] = useState<View>("start");
+  const [view, show] = useState<View>("start");
+  // The page animation starts a moment after the click, so it always goes to the page asked for last.
+  const wanted = useRef<View>(view);
+  /** Business pages glide into each other; the coding tools switch at once. */
+  const setView = (next: View, instant = false) => {
+    wanted.current = next;
+    if (instant || mode === "forge") show(next);
+    else withTransition(() => show(wanted.current));
+  };
   const [picked, setMode] = useState<Mode>("launchpad");
   const codeMode = useCodeMode((s) => s.on);
   // Without "I write code" there is only the guided path.
@@ -140,7 +151,7 @@ export default function App() {
   const forgeViews = [START_VIEW, ...FORGE_VIEWS, ...SHARED_VIEWS];
   const switchMode = (m: Mode) => {
     setMode(m);
-    setView(m === "forge" ? "explorer" : "start");
+    setView(m === "forge" ? "explorer" : "start", true);
   };
   useJourneyWatch(view);
   const [approvals, setApprovals] = useState(0);
@@ -156,7 +167,14 @@ export default function App() {
   // Other pages ask to be taken somewhere (for example to the Keys page) with goTo().
   useEffect(() => {
     const go = (e: Event) => {
-      const target = (e as CustomEvent<string>).detail as View;
+      const detail = (e as CustomEvent<Goto>).detail;
+      const target = (typeof detail === "string" ? detail : detail.view) as View;
+      const instant = typeof detail !== "string" || !(isLaunchpad(target) || ["start", "keys", "settings"].includes(target));
+      const setView = (next: View) => {
+        wanted.current = next;
+        if (instant) show(next);
+        else withTransition(() => show(wanted.current));
+      };
       if (target === "start" || target === "keys" || target === "settings" || target === "audit") setView(target);
       else if (isLaunchpad(target)) (setMode("launchpad"), setView(target));
       else if (!useCodeMode.getState().on) return;
@@ -217,12 +235,13 @@ export default function App() {
   }, [refresh, ask]);
 
   async function stop() {
-    const ok = await ask("Stop everything now? This closes every terminal and AI helper, pauses all schedules, says no to every request waiting for approval and cancels any AI request in progress. Your files and saved work are not touched.", {
+    const ok = await ask("Stop everything now? Every AI helper, terminal and AI request stops, schedules are paused, and helpers waiting for your answer get a no. Your files stay as they are.", {
       confirmLabel: "Stop everything",
     });
     if (ok === null) return;
     try {
-      say(`Stopped ${await api.emergencyStop()}`);
+      await api.emergencyStop();
+      say("Everything is stopped");
       window.dispatchEvent(new Event("startit:stopped"));
     } catch (e) {
       fail(e);
@@ -231,30 +250,59 @@ export default function App() {
 
   const page = mode !== "forge" || !["explorer", "search", "git"].includes(view);
 
+  const themeButton = (
+    <button title={theme === "dark" ? "Light theme" : "Dark theme"} aria-label={theme === "dark" ? "Light theme" : "Dark theme"} onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}>
+      {theme === "dark" ? <Sun size={17} strokeWidth={1.6} /> : <Moon size={17} strokeWidth={1.6} />}
+    </button>
+  );
+  const stopButton = (label: string) => (
+    <button className="stop" title="Stops everything the AI is doing right away" onClick={() => void stop()}>
+      <OctagonX size={17} strokeWidth={1.6} aria-hidden="true" />
+      <span>{label}</span>
+    </button>
+  );
+
   return (
     <>
-    <Starfield />
-    <Loader />
-    <Jump places={codeMode ? [...PLACES, ...FORGE_VIEWS, { id: "audit", label: "Audit" }] : PLACES} />
+    <Jump places={codeMode ? [...PLACES, ...FORGE_VIEWS, { id: "audit", label: "Activity" }] : PLACES} />
     <div className="app">
       <div className="workbench">
-        <nav className={mode === "forge" ? "rail code-rail path-rail" : "rail path-rail"}>
-          <img className="brand" src={logo} width={34} height={34} alt="StartIt" />
+        <nav className={mode === "forge" ? "rail code-rail" : "rail path-rail"}>
+          <div className="brand">StartIt</div>
           {codeMode && (
             <label className="switch-line rail-switch" title="Switch between the business side and the coding tools">
               <input type="checkbox" role="switch" className="switch" checked={mode === "forge"} onChange={(e) => switchMode(e.target.checked ? "forge" : "launchpad")} />
               <span className="switch-text">Developer mode</span>
             </label>
           )}
-          {mode === "forge" && <p className="rail-label">Developer area</p>}
           {mode === "forge" ? (
-            forgeViews.map((v) => (
-              <button key={v.id} className={view === v.id ? "active" : ""} title={RAIL_HINTS[v.id]} onClick={() => setView(v.id)}>
-                {v.id === "agents" && approvals > 0 ? `${v.label} (${approvals})` : v.label}
-              </button>
-            ))
+            forgeViews.map((v) => {
+              const Icon = FORGE_ICONS[v.id];
+              return (
+                <button key={v.id} className={view === v.id ? "active" : ""} data-group={GROUP_STARTS.has(v.id) || undefined} aria-current={view === v.id ? "page" : undefined} title={RAIL_HINTS[v.id]} onClick={() => setView(v.id)}>
+                  <Icon size={17} strokeWidth={1.6} aria-hidden="true" />
+                  <span>{v.id === "agents" && approvals > 0 ? `${v.label} (${approvals})` : v.label}</span>
+                </button>
+              );
+            })
           ) : (
-            <PathRail view={view} go={(v) => setView(v as View)} />
+            <>
+              <PathRail view={view} go={(v) => setView(v as View)} />
+              <div className="rail-end">
+                <button className={view === "keys" ? "active" : ""} onClick={() => setView("keys")}>
+                  <KeyRound size={17} strokeWidth={1.6} aria-hidden="true" />
+                  <span>Keys</span>
+                </button>
+                <button className={view === "settings" ? "active" : ""} onClick={() => setView("settings")}>
+                  <Gear size={17} strokeWidth={1.6} aria-hidden="true" />
+                  <span>Settings</span>
+                </button>
+                <div className="rail-row">
+                  {stopButton("Stop the AI")}
+                  {themeButton}
+                </div>
+              </div>
+            </>
           )}
         </nav>
 
@@ -290,9 +338,9 @@ export default function App() {
           {codeMode && <Agents theme={theme} visible={view === "agents"} onPending={setApprovals} />}
         </main>
 
-        {mode === "forge" && showAssistant && <Splitter axis="x" onDrag={(d) => setRight((w) => clamp(w - d, 260, 700))} />}
+        {!page && showAssistant && <Splitter axis="x" onDrag={(d) => setRight((w) => clamp(w - d, 260, 700))} />}
         {codeMode && (
-          <aside className="right" style={{ width: right, display: mode === "forge" && showAssistant ? "flex" : "none" }}>
+          <aside className="right" style={{ width: right, display: !page && showAssistant ? "flex" : "none" }}>
             <Assistant />
           </aside>
         )}
@@ -305,34 +353,33 @@ export default function App() {
         </div>
       )}
 
-      <footer>
-        <span>{mode !== "forge" ? <Where view={view} /> : git?.is_repo ? `Branch ${git.branch} · ${git.changes.length} file${git.changes.length === 1 ? "" : "s"} changed since the last save` : (workspace?.root ?? "No project folder open")}</span>
-        <span className="notice" role="status">
+      {notice && (
+        <div className="toast" role="status" key={notice}>
           {notice}
-        </span>
-        <span className="actions">
-          <span className="hint" title="Press Ctrl and K to jump to any page">Ctrl+K to jump</span>
-          {mode === "forge" && (
-          <>
-          <button onClick={() => setShowTerminal((v) => !v)} title="Show or hide the terminal, a text window for typing commands (Ctrl+`)">
-            Terminal
-          </button>
-          <button onClick={() => setShowAssistant((v) => !v)} title="Show or hide the Assistant, an AI you can ask about your files (Ctrl+Shift+A)">
-            Assistant
-          </button>
-          </>
-          )}
-          <button onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}>
-            {theme === "dark" ? "Light theme" : "Dark theme"}
-          </button>
-          <button className="stop" title="Stops everything the AI is doing right away" onClick={() => void stop()}>
-            {mode === "forge" ? "Emergency stop" : "Stop the AI"}
-          </button>
-        </span>
-      </footer>
+        </div>
+      )}
+
+      {mode === "forge" && (
+        <footer>
+          <span>{git?.is_repo ? git.changes.length === 0 ? "Everything is in a saved version" : `${git.changes.length} file${git.changes.length === 1 ? "" : "s"} changed since your last saved version` : (workspace?.root ?? "No project folder open")}</span>
+          <span className="actions">
+            {!page && (
+              <>
+                <button aria-pressed={showTerminal} onClick={() => setShowTerminal((v) => !v)} title="Show or hide the window for typing commands (Ctrl+`)">
+                  Terminal
+                </button>
+                <button aria-pressed={showAssistant} onClick={() => setShowAssistant((v) => !v)} title="Show or hide the AI you can ask about your files (Ctrl+Shift+A)">
+                  Assistant
+                </button>
+              </>
+            )}
+            {themeButton}
+            {stopButton("Stop everything")}
+          </span>
+        </footer>
+      )}
       <Dialog />
     </div>
-    {mode !== "forge" && <Buddy />}
     </>
   );
 }

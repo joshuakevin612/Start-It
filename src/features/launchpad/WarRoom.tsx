@@ -1,35 +1,42 @@
+import type { CSSProperties } from "react";
 import CountUp from "../../components/CountUp";
 import More from "../../components/More";
 import Tabs from "../../components/Tabs";
+import Tick from "../../components/Tick";
 import { useCallback, useEffect, useState } from "react";
 import { launchpadApi, type BriefState, type PersonaReport, type Venture, type WarProgress, type WarReport } from "../../ipc/launchpad";
 import HowTo from "../../components/HowTo";
 import Term from "../../components/Term";
+import { goTo } from "../../nav";
 import { useStore } from "../../store";
+import PageBar from "../journey/PageBar";
 import { RaiseRoom } from "./Growth";
-import { Busy, List, ProviderNotice, Section, StaleBanner, useJob } from "./common";
-import { PERSONAS, timeAgo } from "./lib";
+import { Busy, List, ProviderNotice, StaleBanner, useJob } from "./common";
+import { PERSONAS, timeAgo, verdict } from "./lib";
 
+const lists = (pairs: readonly (readonly [string, string[]])[]) =>
+  pairs.filter(([, items]) => items.length).map(([title, items]) => ({ id: title, label: title, body: <List items={items} /> }));
 
-function Persona({ blurb, r }: { blurb: string; r: PersonaReport }) {
-  const lists = (
-    [
-      ["Strengths", r.strengths],
-      ["Weaknesses", r.weaknesses],
-      ["Risks", r.risks],
-      ["Blind spots", r.blind_spots],
-      ["Advice", r.recommendations],
-      ["Pivots", r.pivots],
-    ] as const
-  ).filter(([, items]) => items.length);
+const Bar = ({ score }: { score: number }) => <i className="bar" style={{ "--v": score / 100 } as CSSProperties} aria-hidden="true" />;
+
+function Reviewer({ label, r }: { label: string; r: PersonaReport }) {
   return (
-    <div>
-      <p>
-        <span className="lp-score">{r.score}</span> {r.verdict}
-      </p>
-      <p className="hint">{blurb}</p>
-      <Tabs label="Details" tabs={lists.map(([title, items]) => ({ id: title, label: title, body: <List items={items} /> }))} />
-    </div>
+    <article className="panel reviewer">
+      <header>
+        <h2>{label}</h2>
+        <span>{r.score}</span>
+      </header>
+      <Bar score={r.score} />
+      <p className="reviewer-say">{r.verdict}</p>
+      <Tabs
+        label={`${label} details`}
+        tabs={lists([
+          ["Against", [...r.risks, ...r.weaknesses, ...r.blind_spots]],
+          ["For", r.strengths],
+          ["Advice", [...r.recommendations, ...r.pivots]],
+        ])}
+      />
+    </article>
   );
 }
 
@@ -61,112 +68,149 @@ export default function WarRoom({ venture }: { venture: Venture }) {
   }
 
   const report = reports.find((r) => r.id === shown) ?? reports[0] ?? null;
-  const personaDone = (name: string) => progress.find((p) => p.type === "persona" && p.persona === name);
+  const personaDone = (key: string) => progress.find((p) => p.type === "persona" && p.persona.toLowerCase() === key);
   const synthesizing = progress.some((p) => p.type === "synthesizing");
   const canRun = !!brief?.latest;
 
-  return (
-    <>
-      <h2>Your three reviewers</h2>
-      <HowTo
-        id="warroom"
-        what={
-          <>
-            This <Term k="warroom">review</Term> tests your idea. Three AI reviewers (a Skeptic, a Champion and an Operator) read your write-up separately, then a summary combines them into a <Term k="liftoff">Liftoff Score</Term> from 0 to 100.
-          </>
-        }
-        steps={[
-          "Make sure you have finished “Describe your idea”.",
-          "Click “Review my idea” and wait a minute or two. If anything fails, nothing is saved, so you can just try again.",
-          "Read the summary first (blind spots, risks, next actions), then each reviewer's view.",
-          "Change your idea and review it again. The older reports stay in the history.",
-        ]}
-      />
-      <StaleBanner items={brief?.stale ?? []} kind="war_room" what="report" />
-      <ProviderNotice />
-      <div className="actions lp-row">
-        <button className="primary" disabled={job.busy || !canRun} onClick={() => void run()}>
-          {report ? "Review it again" : "Review my idea"}
-        </button>
-        <Busy busy={job.busy} cancel={job.cancel} label="Three reviewers are reading… " />
-        {!canRun && <span className="hint">Describe your idea first (step 1).</span>}
-      </div>
-      {job.busy && (
-        <ul className="lp-list">
+  const help = (
+    <HowTo
+      id="warroom"
+      what={
+        <>
+          Three AI reviewers read your write-up separately. Their <Term k="liftoff">scores</Term> are averaged into one, from 0 to 100. It is an opinion, not a measure of the market.
+        </>
+      }
+      steps={["Click “Review my idea” and wait a minute or two.", "Start with “What to do next”, then read each reviewer.", "Change your idea and review it again. Older reviews are kept."]}
+    />
+  );
+
+  const investors = (
+    <More label="Papers for investors">
+      <RaiseRoom venture={venture} />
+    </More>
+  );
+
+  if (!brief) return <PageBar title="Review" view="warroom" />;
+
+  if (job.busy)
+    return (
+      <>
+        <PageBar title="Review" view="warroom">
+          <Busy busy cancel={job.cancel} label={synthesizing ? "Writing the summary" : "Reading your idea"} />
+        </PageBar>
+        <div className="reviewing">
           {PERSONAS.map((p) => {
-            const done = personaDone(p.label);
+            const done = personaDone(p.key);
+            const score = done?.type === "persona" ? done.score : null;
             return (
-              <li key={p.key}>
-                {p.label}: {done && done.type === "persona" ? `finished, score ${done.score}` : "thinking…"}
-              </li>
+              <section key={p.key} className="panel" data-done={score !== null}>
+                <h2>{p.label}</h2>
+                <p className="hint">{p.blurb}</p>
+                {score === null && (
+                  <div className="ghost-lines" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </div>
+                )}
+                <span className="score-l">{score === null ? <i className="think" aria-label="Thinking" /> : <CountUp to={score} />}</span>
+                {score !== null && <Tick />}
+              </section>
             );
           })}
-          <li>Summary: {synthesizing ? "writing…" : "waiting for the three reviews"}</li>
-        </ul>
-      )}
+        </div>
+      </>
+    );
 
-      {report && (
-        <>
-          <Section title="Your score" aside={<span className="hint">report from {timeAgo(report.at)}</span>}>
-            <div className="lp-liftoff">
-              <span className="lp-big"><CountUp to={report.liftoff_score} /></span>
-              <span>/ 100</span>
-            </div>
-            <p className="hint">An AI opinion of what you wrote, not a measure of the market.</p>
-          </Section>
-          <Section title="Summary">
-            <p>{report.synthesis.summary}</p>
-            <Tabs
-              label="Summary"
-              tabs={(
-                [
-                  ["Next actions", report.synthesis.next_actions],
-                  ["Top risks", report.synthesis.top_risks],
-                  ["Blind spots", report.synthesis.critical_blind_spots],
-                  ["Pivots", report.synthesis.pivot_recommendations],
-                ] as const
-              )
-                .filter(([, items]) => items.length)
-                .map(([title, items]) => ({ id: title, label: title, body: <List items={items} /> }))}
-            />
-          </Section>
-          <More label="What each reviewer said">
-            <Tabs label="Reviewers" tabs={PERSONAS.map((p) => ({ id: p.key, label: p.label, body: <Persona key={p.key} blurb={p.blurb} r={report[p.key]} /> }))} />
-          </More>
-                  </>
-      )}
+  if (!report)
+    return (
+      <>
+        <PageBar title="Review" view="warroom">
+          {help}
+        </PageBar>
+        <div className="reviewing">
+          {PERSONAS.map((p) => (
+            <section key={p.key} className="panel">
+              <h2>{p.label}</h2>
+              <p className="hint">{p.blurb}</p>
+            </section>
+          ))}
+        </div>
+        <div className="panel dock">
+          <ProviderNotice />
+          {canRun ? (
+            <button className="primary" onClick={() => void run()}>
+              Review my idea
+            </button>
+          ) : (
+            <>
+              <span>They need your write-up first.</span>
+              <button className="primary" onClick={() => goTo("venture")}>
+                Go to Idea
+              </button>
+            </>
+          )}
+        </div>
+        {canRun && <div className="panel extras">{investors}</div>}
+      </>
+    );
 
-      {reports.length > 1 && (
-        <More label="Earlier reviews">
-        <Section title="Earlier reviews">
-          <table>
-            <thead>
-              <tr>
-                <th>When</th>
-                <th>Score</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
+  return (
+    <>
+      <PageBar title="Review" view="warroom">
+        {help}
+      </PageBar>
+      <StaleBanner items={brief.stale} kind="war_room" what="review" />
+      <ProviderNotice />
+      <div className="review">
+        <section className="panel score">
+          <span className="score-xl lp-big">
+            <CountUp to={report.liftoff_score} />
+          </span>
+          <div>
+            <h2>{verdict(report.liftoff_score)}</h2>
+            <p className="hint">AI opinion · {timeAgo(report.at)}</p>
+          </div>
+          <button disabled={!canRun} onClick={() => void run()}>
+            Review again
+          </button>
+        </section>
+        <section className="panel">
+          <p className="review-say">{report.synthesis.summary}</p>
+          <Tabs
+            label="Summary"
+            tabs={lists([
+              ["What to do next", report.synthesis.next_actions],
+              ["Top risks", report.synthesis.top_risks],
+              ["What you may have missed", report.synthesis.critical_blind_spots],
+              ["Other directions", report.synthesis.pivot_recommendations],
+            ])}
+          />
+        </section>
+      </div>
+      <div className="three">
+        {PERSONAS.map((p) => (
+          <Reviewer key={`${report.id}-${p.key}`} label={p.label} r={report[p.key]} />
+        ))}
+      </div>
+      <div className="panel extras">
+        {reports.length > 1 && (
+          <More label="Earlier reviews">
+            <ul className="rows">
               {reports.map((r) => (
-                <tr key={r.id}>
-                  <td>{timeAgo(r.at)}</td>
-                  <td>{r.liftoff_score}</td>
-                  <td>
-                    <button disabled={r.id === report?.id} onClick={() => setShown(r.id)}>
-                      {r.id === report?.id ? "Showing" : "Show this report"}
-                    </button>
-                  </td>
-                </tr>
+                <li key={r.id}>
+                  <span>{r.liftoff_score}</span>
+                  <span className="quiet">{timeAgo(r.at)}</span>
+                  <button className="plain" disabled={r.id === report.id} onClick={() => setShown(r.id)}>
+                    {r.id === report.id ? "Showing" : "Show"}
+                  </button>
+                </li>
               ))}
-            </tbody>
-          </table>
-        </Section>
-        </More>
-      )}
-      <More label="Prepare for investors">
-        <RaiseRoom venture={venture} />
-      </More>
+            </ul>
+          </More>
+        )}
+        {investors}
+      </div>
     </>
   );
 }

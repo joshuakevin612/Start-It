@@ -119,7 +119,7 @@ fn open_bay(handle: &AppHandle, app: &App, launch: Launch) -> Result<Bay> {
         .values()
         .any(|(b, _)| b.workspace_id == workspace_id && b.name == name && b.exit_code.is_none())
     {
-        return Err(Error::Invalid(format!("a Bay named {name} is already running")));
+        return Err(Error::Invalid(format!("a helper called {name} is already running")));
     }
     let root = root(app, workspace_id)?;
     let prompt = prompt.map(|p| bays::single_line(&p)).filter(|p| !p.is_empty());
@@ -155,7 +155,7 @@ fn open_bay(handle: &AppHandle, app: &App, launch: Launch) -> Result<Bay> {
             })
         };
         if let Some(s) = schedule_id {
-            let _ = schedule::record_result(&app.db, s, &format!("the CLI exited with code {code}"));
+            let _ = schedule::record_result(&app.db, s, &if code == 0 { "Finished".to_string() } else { format!("Stopped with a problem (code {code})") });
         }
         let _ = exit_handle.emit("pty://exited", (id, code));
     });
@@ -202,7 +202,7 @@ fn start_squad(
     schedule_id: Option<i64>,
 ) -> Result<Vec<Bay>> {
     if goal.trim().is_empty() {
-        return Err(Error::Invalid("describe what the Squad should do".into()));
+        return Err(Error::Invalid("describe what the team should do".into()));
     }
     let maker_names: Vec<String> = (1..=makers.clamp(1, MAX_MAKERS)).map(|i| format!("maker-{i}")).collect();
     let mut members = vec![("lead".to_string(), Role::Lead)];
@@ -211,7 +211,7 @@ fn start_squad(
     {
         let bays = lock(&app.agents.bays);
         if bays.values().any(|(b, _)| b.workspace_id == workspace_id && b.exit_code.is_none() && b.role != Role::Solo) {
-            return Err(Error::Invalid("a Squad is already running; close its Bays first".into()));
+            return Err(Error::Invalid("a team is already running; close its helpers first".into()));
         }
     }
     let mut opened = Vec::new();
@@ -234,9 +234,9 @@ fn deliver_prompts(app: &App) {
         if Instant::now() < p.deadline {
             return true;
         }
-        let _ = audit::record(&app.db, &Actor::User, "bay.prompt", &p.session, "failed: the CLI never became ready");
+        let _ = audit::record(&app.db, &Actor::User, "bay.prompt", &p.session, "failed: the helper did not start in time");
         if let Some(s) = p.schedule_id {
-            let _ = schedule::record_result(&app.db, s, "failed: the CLI never became ready, so nothing was typed");
+            let _ = schedule::record_result(&app.db, s, "Did not start in time, so nothing was sent to it");
         }
         false
     });
@@ -246,7 +246,7 @@ fn deliver_prompts(app: &App) {
             std::thread::sleep(Duration::from_millis(150));
             app.pty.write(&session, b"\r")
         });
-        let outcome = if sent.is_ok() { "prompt submitted" } else { "failed: the terminal closed" };
+        let outcome = if sent.is_ok() { "Working on it" } else { "failed: its window was closed" };
         let _ = audit::record(&app.db, &Actor::User, "bay.prompt", &session, outcome);
         if let Some(s) = schedule_id {
             let _ = schedule::record_result(&app.db, s, outcome);
@@ -273,9 +273,9 @@ fn run_due_schedules(handle: &AppHandle, app: &App) {
         };
         let result = match &started {
             Ok(()) if s.spec.prompt_flag.is_some() && bays::safe_as_argument(&s.prompt) => {
-                "launched with the prompt".to_string()
+                "Started".to_string()
             }
-            Ok(()) => "launched; waiting for the CLI to be ready".to_string(),
+            Ok(()) => "Starting up".to_string(),
             Err(e) => format!("failed: {e}"),
         };
         let _ = schedule::record_result(&app.db, s.id, &result);

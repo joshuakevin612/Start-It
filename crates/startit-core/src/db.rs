@@ -138,6 +138,8 @@ CREATE TABLE leads (
      CREATE INDEX growth_items_venture ON growth_items(venture_id, kind);",
     // Follow-up reminder per person (ms since 1970, set by the owner).
     "ALTER TABLE leads ADD COLUMN follow_up INTEGER;",
+    // What each AI request was for, in words the owner reads in Settings.
+    "ALTER TABLE model_calls ADD COLUMN purpose TEXT NOT NULL DEFAULT '';",
 ];
 
 pub fn now_ms() -> i64 {

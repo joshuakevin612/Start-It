@@ -1,23 +1,32 @@
 # StartIt
 
-StartIt is a local-first desktop app for founders and builders, made with Tauri, Rust, React and TypeScript. This repository has Phase 1 (code editor, file explorer, real terminals, git, local storage, model gateway and assistant) and Phase 2 (the agent IDE).
+**Find out if anyone wants your idea, before you spend months on it.**
 
-## What works today
+StartIt is a Windows app for people with a business idea who do not code. It takes you from one sentence to a real website that collects sign-ups, one step at a time.
 
-- Open a folder as a workspace; the last one reopens on launch.
-- File explorer and Monaco editor with tabs and Ctrl+S save.
-- Real PTY terminals in the bottom panel.
-- Git panel: status, stage, unstage, commit, history.
-- Search across workspace files, showing line numbers.
-- Assistant chat streamed from a model provider. Proposed edits show as a diff and are written only after approval.
-- Model providers (OpenAI-compatible, Anthropic, OpenAI, Gemini) with priorities; a failed request falls back to the next provider.
-- Audit log: file writes, git changes, terminal open and close and model replies are recorded (not what you type in a terminal) in an append-only, hash-chained log that the Audit page can verify.
-- Bays: a grid of terminals running agent CLIs (Claude Code, Codex, OpenCode or any command).
-- Squad: a Lead, Makers and a Critic that coordinate through `startit-cli` (tasks, messages, file claims). A task is done only after your test command passes.
-- Approvals, scheduled prompts, and Gatekeeper, which blocks commits containing credentials.
-- Emergency stop closes every terminal and agent, pauses schedules, rejects open approvals and cancels model requests.
+1. **Idea.** Describe it in your own words. StartIt asks questions and writes it up.
+2. **Review.** Three AI reviewers (Critic, Supporter, Realist) challenge it and give it a score.
+3. **Website.** StartIt writes a one-page website. You change what you like, then publish it.
+4. **Share.** Drafts for telling people about it.
+5. **People.** Everyone who signs up, and who to talk to next.
 
-The Claude Code, Codex and OpenCode presets have not yet been tried against those CLIs.
+Your work is saved on your own computer. Nothing is published or sent until you say yes.
+
+## Install
+
+1. Download `StartIt_0.1.0_x64-setup.exe` from [Releases](https://github.com/joshuakevin612/Start-It/releases).
+2. Open it. This is an early version without a paid signing certificate, so Windows may say it protected your PC. If you are happy to go on, choose **More info**, then **Run anyway**.
+3. Open StartIt and go to **Keys**. It shows where to get an AI key, which it needs before it can write anything.
+
+Publishing a website also needs a free Vercel account.
+
+## What has and has not been tried
+
+- Run with real accounts: the idea interview, the review, advice, copying a look from a website, writing a website, publishing it to Vercel, and collecting sign-ups.
+- Tested only against stand-ins so far: sending with Gmail, posting to LinkedIn, finding companies, social drafts, investor papers and events.
+- **Developer mode** (in Settings) adds a code editor, terminals, saved versions and AI coding helpers. The Claude Code, Codex and OpenCode presets have not been tried against those programs.
+
+The rest of this file is for people working on the code. It is made with Tauri, Rust, React and TypeScript.
 
 ## Prerequisites (Windows)
 
@@ -80,5 +89,8 @@ node tests/e2e/smoke.mjs
 - `src/`: React frontend. `App.tsx` is the shell, `ipc.ts` wraps Tauri calls, `store.ts` holds state, `features/` has one component per panel.
 - `src-tauri/`: Tauri app. `commands.rs` holds the IPC commands; `lib.rs` and `main.rs` set up the app.
 - `crates/startit-core/src/`: platform services with no Tauri types: `db.rs`, `audit.rs`, `gate.rs`, `fsops.rs`, `paths.rs`, `git.rs`, `pty.rs`, `secrets.rs`, `gateway/`.
-- `tests/e2e/`: `smoke.mjs` and the end-to-end Tauri config.
+- `crates/startit-devops/`: to-do board, checks, websites and posts.
+- `crates/startit-launchpad/`: idea, review, website, people and growth tools.
+- `crates/startit-cli/`: the small program AI helpers and git hooks run.
+- `tests/e2e/`: tests that click through the real app.
 - `CLAUDE.md`: guidance for AI coding sessions.

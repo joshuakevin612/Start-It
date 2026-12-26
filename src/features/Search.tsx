@@ -27,7 +27,7 @@ export default function Search() {
     <HowTo
       id="search"
       what="Finds a word or phrase inside every file of your project."
-      steps={["Type what you are looking for in the box.", "Press Enter.", "Click any result to open that file at the right line."]}
+      steps={["Type what you are looking for in the box.", "Press Enter.", "Click a result to open that file at the right place."]}
     />
   );
   if (!workspace)
@@ -43,7 +43,10 @@ export default function Search() {
 
   return (
     <>
-      <header className="panel-header">Search</header>
+      <header className="panel-header">
+        <span>Search</span>
+        {help}
+      </header>
       <form className="panel-form" onSubmit={(e) => void run(e)}>
         <input
           autoFocus
@@ -54,7 +57,6 @@ export default function Search() {
         />
       </form>
       <div className="panel-body">
-        {help}
         {busy && <p className="hint pad">Searching…</p>}
         {!busy && hits && (
           <p className="hint pad">{hits.length === 500 ? "Showing the first 500 matches. Type more of the word to narrow it down." : `${hits.length} match${hits.length === 1 ? "" : "es"}`}</p>
@@ -63,7 +65,7 @@ export default function Search() {
         {hits?.map((h, i) => (
           <button key={i} className="hit" onClick={() => void openFile(h.path, h.line)}>
             <span className="hit-path">
-              {h.path}:{h.line}
+              {h.path}, line {h.line}
             </span>
             <span className="hit-text">{h.text}</span>
           </button>

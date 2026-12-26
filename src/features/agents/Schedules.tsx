@@ -1,124 +1,103 @@
 import { useState, type FormEvent } from "react";
 import { api, type AgentSpec, type AgentsState } from "../../ipc";
 import { PRESETS } from "../../lib/agents";
-import HowTo from "../../components/HowTo";
+import { Segments } from "../../components/Tabs";
 import { useStore } from "../../store";
+import { toLocalInput } from "../devops/lib";
 import SpecPicker from "./SpecPicker";
 
 type Props = { workspaceId: string; state: AgentsState; act: (action: () => Promise<unknown>) => Promise<boolean> };
 
-const when = (ms: number) => new Date(ms).toLocaleString();
+const when = (ms: number) => new Date(ms).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const REPEATS: [string, string][] = [
+  ["", "Only once"],
+  ["60", "Every hour"],
+  ["1440", "Every day"],
+  ["10080", "Every week"],
+];
+const every = (minutes: number) => REPEATS.find(([m]) => Number(m) === minutes)?.[1] ?? (minutes % 60 === 0 ? `Every ${minutes / 60} hours` : `Every ${minutes} minutes`);
 
 export default function Schedules({ workspaceId, state, act }: Props) {
   const { ask, fail } = useStore();
   const [spec, setSpec] = useState<AgentSpec>(PRESETS[0].spec);
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [at, setAt] = useState("");
-  const [every, setEvery] = useState("");
-  const [squad, setSquad] = useState(false);
+  const [at, setAt] = useState(() => toLocalInput(Date.now() + 3_600_000));
+  const [repeat, setRepeat] = useState("");
+  const [kind, setKind] = useState<"one" | "team">("one");
 
   const add = (e: FormEvent) => {
     e.preventDefault();
     const nextRun = new Date(at).getTime();
     if (!(nextRun > Date.now())) return fail("Pick a time in the future.");
     void act(() =>
-      api.scheduleAdd(workspaceId, {
-        title,
-        prompt,
-        spec,
-        squad,
-        next_run: nextRun,
-        every_minutes: every ? Number(every) : null,
-        enabled: true,
-      }),
+      api.scheduleAdd(workspaceId, { title, prompt, spec, squad: kind === "team", next_run: nextRun, every_minutes: repeat ? Number(repeat) : null, enabled: true }),
     ).then((ok) => ok && (setTitle(""), setPrompt("")));
   };
 
   async function remove(id: number, name: string) {
-    if ((await ask(`Delete the schedule "${name}"? It will not run again.`, { confirmLabel: "Delete schedule" })) === null) return;
+    if ((await ask(`Delete “${name}”? It will not run again.`, { confirmLabel: "Delete" })) === null) return;
     await act(() => api.scheduleDelete(id));
   }
 
   return (
-    <div className="page">
-      <HowTo
-        id="agents-schedules"
-        what="Tell an AI helper to do something later, or on repeat, without you being there. For example: every morning, check the project and list what is broken."
-        steps={[
-          "Give it a short title so you can recognise it.",
-          "Write the instruction in plain words, as if you were asking a colleague.",
-          "Pick the day and time of the first run. Optionally fill “Repeat every” to run it again and again.",
-          "Click “Add this schedule”. You can pause or delete it from the list at any time.",
-        ]}
-      />
-      <h2>Scheduled instructions</h2>
-      <p className="hint">
-        They run while StartIt is running, including when it is minimised to the tray. One that was missed while StartIt was closed runs once when it starts again.
-        A scheduled helper works without you watching, so keep the instruction specific.
-      </p>
-      {state.schedules.length === 0 ? (
-        <p className="hint">Nothing is scheduled yet. Fill in the form below to add the first one.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Schedule</th>
-              <th>Runs next</th>
-              <th>Last time</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {state.schedules.map((s) => (
-              <tr key={s.id}>
-                <td>
-                  {s.title}
-                  <div className="hint">
-                    {s.squad ? "Whole team" : "One helper"} · {s.spec.command}
-                    {s.every_minutes ? ` · repeats every ${s.every_minutes} minutes` : ""}
-                  </div>
-                </td>
-                <td>{s.enabled ? when(s.next_run) : "paused"}</td>
-                <td>
-                  {s.last_run ? `${when(s.last_run)}: ` : ""}
-                  {s.last_result || "has not run yet"}
-                </td>
-                <td className="actions">
-                  <button onClick={() => void act(() => api.scheduleEnable(s.id, !s.enabled))}>
-                    {s.enabled ? "Pause" : "Resume"}
-                  </button>
-                  <button onClick={() => void remove(s.id, s.title)}>Delete schedule</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <form className="agent-form" onSubmit={add}>
+    <div className="split">
+      <form className="panel field-stack" onSubmit={add}>
         <label>
-          Short title
-          <input value={title} onChange={(e) => setTitle(e.target.value)} />
-        </label>
-        <SpecPicker spec={spec} onChange={setSpec} />
-        <label className="wide">
-          What it should do (the instruction)
-          <input value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+          <span>What should it do?</span>
+          <textarea rows={4} value={prompt} placeholder="Check the project and list what is broken" onChange={(e) => setPrompt(e.target.value)} />
         </label>
         <label>
-          Day and time of the first run
+          <span>Short name</span>
+          <input value={title} placeholder="Morning check" onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <label>
+          <span>First time</span>
           <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
         </label>
         <label>
-          Repeat every this many minutes (optional)
-          <input type="number" min={5} value={every} onChange={(e) => setEvery(e.target.value)} />
+          <span>Repeat</span>
+          <select value={repeat} onChange={(e) => setRepeat(e.target.value)}>
+            {REPEATS.map(([m, label]) => (
+              <option key={m} value={m}>
+                {label}
+              </option>
+            ))}
+          </select>
         </label>
-        <label className="check">
-          <input type="checkbox" checked={squad} onChange={(e) => setSquad(e.target.checked)} />
-          Use a whole Squad team instead of one helper
-        </label>
-        <button disabled={!title.trim() || !prompt.trim() || !at || !spec.command.trim()}>Add this schedule</button>
+        <Segments role="radio" label="One helper or a team" value={kind} onPick={setKind} items={[{ id: "one", label: "One helper" }, { id: "team", label: "A team" }]} />
+        <SpecPicker spec={spec} onChange={setSpec} />
+        <button className="primary" disabled={!title.trim() || !prompt.trim() || !at || !spec.command.trim()}>
+          Add to schedule
+        </button>
       </form>
+      <section className="panel">
+        {state.schedules.length === 0 ? (
+          <div className="blank">
+            <p>Nothing scheduled</p>
+          </div>
+        ) : (
+          state.schedules.map((s) => (
+            <article key={s.id} className="scheduled">
+              <header>
+                <h2>{s.title}</h2>
+                <span className="quiet">{s.enabled ? `Next: ${when(s.next_run)}` : s.every_minutes || !s.last_run ? "Paused" : "Done"}</span>
+              </header>
+              <p>{s.prompt}</p>
+              <p className="hint">
+                {s.squad ? "A team" : "One helper"} · {s.every_minutes ? every(s.every_minutes) : "Only once"}
+                {s.last_run ? ` · Last time, ${when(s.last_run)}: ${s.last_result}` : ""}
+              </p>
+              <div className="actions">
+                {(s.enabled || s.every_minutes || !s.last_run) && <button onClick={() => void act(() => api.scheduleEnable(s.id, !s.enabled))}>{s.enabled ? "Pause" : "Resume"}</button>}
+                <button className="plain danger" onClick={() => void remove(s.id, s.title)}>
+                  Delete
+                </button>
+              </div>
+            </article>
+          ))
+        )}
+      </section>
     </div>
   );
 }

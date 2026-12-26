@@ -44,7 +44,8 @@ socket.onmessage = ({ data }) => {
     problems.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
   else if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error")
     problems.push("console.error: " + message.params.args.map((a) => a.value ?? a.description ?? "").join(" "));
-  else if (message.method === "Log.entryAdded" && message.params.entry.level === "error")
+  // Tauri adds its own script to every frame; the sandboxed website preview refuses it, which is what the sandbox is for.
+  else if (message.method === "Log.entryAdded" && message.params.entry.level === "error" && !/^Blocked script execution in 'about:srcdoc'/.test(message.params.entry.text))
     problems.push(message.params.entry.text);
 };
 const send = (method, params = {}) =>
@@ -158,6 +159,7 @@ const mode = async (label) => {
   await until(`!!document.querySelector(".rail-switch input")`, "coding tools");
   await page(`((box) => { if (box.checked !== ${label === "Code"}) box.click(); })(document.querySelector(".rail-switch input"))`);
 };
+const openIdeas = () => page(`((b) => { if (b.getAttribute("aria-expanded") !== "true") b.click(); })(document.querySelector(".lp-picker .idea-now"))`);
 const confirmDialog = async () => {
   await until(`!!document.querySelector(".dialog")`, "dialog");
   await click(".dialog button.primary", "");
@@ -333,11 +335,11 @@ await sleep(1500);
 await page(`localStorage.removeItem("startit.codeMode")`);
 await send("Page.reload");
 await sleep(1500);
-await until(sees("Find out if anyone wants your idea"), "app");
-check(await page(`!document.querySelector(".rail-switch") && !document.querySelector("footer").innerText.includes("Terminal") && document.querySelectorAll(".path-rail button[data-mark]").length === 5`), "Simple view: five steps in the menu and no coding tools");
+await until(`!!document.querySelector(".path-rail button.active")`, "app");
+check(await page(`!document.querySelector(".rail-switch") && !document.querySelector("footer") && document.querySelectorAll(".path-rail button[data-state]").length === 5`), "Simple view: five steps in the menu and no coding tools");
 await page(`(window.__openAll = () => { window.__more = new MutationObserver(() => document.querySelectorAll("details.more:not([open])").forEach((d) => (d.open = true))); window.__more.observe(document.body, { subtree: true, childList: true }); })()`);
 await rail("Settings");
-await click(".page label.switch-line", "Developer mode");
+await click(".page label.set-row", "Developer mode");
 await until(`!!document.querySelector(".rail-switch")`, "coding tools");
 await mode("Code");
 await rail("Files");
@@ -356,7 +358,7 @@ await ipc("provider_save", {
 const taskTitle = `Write docs ${Date.now()}`;
 const agentTitle = `Agent work ${Date.now()}`;
 const article = (title) =>
-  `[...document.querySelectorAll(".dv-card")].find((c) => c.textContent.includes(${JSON.stringify(title)}))`;
+  `[...document.querySelectorAll(".board .card")].find((c) => c.textContent.includes(${JSON.stringify(title)}))`;
 const clickCard = (title, text) =>
   page(`(() => {
     const card = ${article(title)};
@@ -368,31 +370,38 @@ const clickCard = (title, text) =>
   })()`);
 const taskRow = (title) => query("SELECT id,status,assignee FROM tasks WHERE workspace_id=? AND title=?", workspaceId, title)[0];
 
+/** Add a task through the form, as a person would. "" gives it to any AI helper. */
+const addTask = async (title, who) => {
+  await until(`!!document.querySelector(".page-tools button")`, "to-do page");
+  await click(".page-tools button", "Add a task");
+  await until(`!!document.querySelector(".task-form")`, "task form");
+  await setText(field(".task-form", "What needs doing"), title);
+  await setText(field(".task-form", "Who does it"), who);
+  await click(".task-form button", "Add task");
+};
+
 await step("Board", async () => {
   const before = problems.length;
-  await rail("Board");
-  await until(sees("What needs doing"), "board");
-  await setText(field(".dv", "What needs doing"), taskTitle);
-  await click(".dv button", "Add this task");
+  await rail("To-do");
+  await addTask(taskTitle, "user");
   await until(sees(taskTitle), "new card");
   check(taskRow(taskTitle)?.assignee === "user" && taskRow(taskTitle)?.status === "todo", "Board: task for the user is created in To do (DB)");
-  await clickCard(taskTitle, "→ Doing");
+  await clickCard(taskTitle, "Start");
   await untilTrue(() => taskRow(taskTitle)?.status === "doing", "doing in DB");
-  await until(`${article(taskTitle)}?.closest(".dv-col").getAttribute("aria-label").startsWith("Doing")`, "card in Doing column");
+  await until(`${article(taskTitle)}?.closest(".board-col").getAttribute("aria-label").startsWith("Doing")`, "card in Doing column");
   check(true, "Board: user task moves To do -> Doing in the UI and DB");
-  await clickCard(taskTitle, "→ Done");
+  await clickCard(taskTitle, "Mark as done");
   await untilTrue(() => taskRow(taskTitle)?.status === "done", "done in DB");
-  await until(`${article(taskTitle)}?.closest(".dv-col").getAttribute("aria-label").startsWith("Done")`, "card in Done column");
+  await until(`${article(taskTitle)}?.closest(".board-col").getAttribute("aria-label").startsWith("Done")`, "card in Done column");
   check(true, "Board: user task moves Doing -> Done in the UI and DB");
 
   // A task assigned to an agent has no move buttons and the backend refuses a move.
-  await setText(field(".dv", "What needs doing"), agentTitle);
-  await page(`document.querySelectorAll(".dv details").forEach((d) => (d.open = true))`);
-  await setText(field(".dv", "Given to"), "worker");
-  await click(".dv button", "Add this task");
+  await addTask(agentTitle, "");
   await until(sees(agentTitle), "agent card");
+  await ipc("board_edit", { workspaceId, id: taskRow(agentTitle).id, change: { title: agentTitle, detail: "", assignee: "worker", priority: 2 } });
+  await until(`${article(agentTitle)}?.textContent.includes("Worker")`, "task given to a named helper");
   const buttons = await page(`[...${article(agentTitle)}.querySelectorAll("button")].map((b) => b.textContent.trim())`);
-  check(!buttons.some((b) => b.startsWith("→")), "Board: agent task offers no move buttons");
+  check(!buttons.some((b) => /^(Start|Mark as done|Move to)/.test(b)), "Board: agent task offers no move buttons");
   const agentTask = taskRow(agentTitle);
   const refusal = await ipcError("board_move", { workspaceId, id: agentTask.id, to: "done" });
   check(refusal.includes("assigned to worker"), "Board: backend refuses to move an agent task");
@@ -400,14 +409,11 @@ await step("Board", async () => {
 
   // The error is shown to the user: reassign a user task behind the page's back, then click its stale button.
   const staleTitle = `Stale ${Date.now()}`;
-  await setText(field(".dv", "What needs doing"), staleTitle);
-  await page(`document.querySelectorAll(".dv details").forEach((d) => (d.open = true))`);
-  await setText(field(".dv", "Given to"), "user");
-  await click(".dv button", "Add this task");
+  await addTask(staleTitle, "user");
   await until(sees(staleTitle), "stale card");
   const id = taskRow(staleTitle).id;
   await ipc("board_edit", { workspaceId, id, change: { title: staleTitle, detail: "", assignee: "worker", priority: 2 } });
-  await clickCard(staleTitle, "→ Doing");
+  await clickCard(staleTitle, "Start");
   await until(`!!document.querySelector(".error[role=alert]")`, "error banner", 5);
   const message = await page(`document.querySelector(".error[role=alert] span").textContent`);
   check(message.includes("assigned to worker"), "Board: the refusal is shown to the user");
@@ -422,7 +428,7 @@ await step("Board", async () => {
 const dragCard = (title, column, { end = false } = {}) =>
   page(`(async () => {
     const card = ${article(title)};
-    const col = [...document.querySelectorAll(".dv-col")].find((c) => c.getAttribute("aria-label").startsWith(${JSON.stringify(column)}));
+    const col = [...document.querySelectorAll(".board-col")].find((c) => c.getAttribute("aria-label").startsWith(${JSON.stringify(column)}));
     if (!card || !col) throw new Error("no card or column");
     const wait = () => new Promise((r) => setTimeout(r, 120));
     const dataTransfer = new DataTransfer();
@@ -440,38 +446,34 @@ const dragCard = (title, column, { end = false } = {}) =>
     if (${end}) fire(card, "dragend");
     return { accepts, dropped, data: dataTransfer.getData("text/plain"), draggable: card.draggable };
   })()`);
-const columnOf = (title) => page(`${article(title)}?.closest(".dv-col").getAttribute("aria-label").split(",")[0]`);
+const columnOf = (title) => page(`${article(title)}?.closest(".board-col").getAttribute("aria-label").split(",")[0]`);
 
 await step("Board drag and drop", async () => {
   const before = problems.length;
-  await rail("Board");
-  await until(sees("What needs doing"), "board");
+  await rail("To-do");
   const dragTitle = `Drag me ${Date.now()}`;
-  await setText(field(".dv", "What needs doing"), dragTitle);
-  await page(`document.querySelectorAll(".dv details").forEach((d) => (d.open = true))`);
-  await setText(field(".dv", "Given to"), "user");
-  await click(".dv button", "Add this task");
+  await addTask(dragTitle, "user");
   await until(sees(dragTitle), "drag card");
   const id = taskRow(dragTitle).id;
 
   let r = await dragCard(dragTitle, "Doing");
   check(r.accepts && r.dropped && r.data === String(id) && r.draggable, "Board drag: the user card is draggable, carries its id, and the Doing column accepts the drop");
   await untilTrue(() => taskRow(dragTitle).status === "doing", "dragged to doing (DB)");
-  await until(`${article(dragTitle)}?.closest(".dv-col").getAttribute("aria-label").startsWith("Doing")`, "card shown in Doing");
+  await until(`${article(dragTitle)}?.closest(".board-col").getAttribute("aria-label").startsWith("Doing")`, "card shown in Doing");
   check(true, "Board drag: dropping on Doing moves the task To do -> Doing (DB and UI)");
 
   r = await dragCard(dragTitle, "Done");
   await untilTrue(() => taskRow(dragTitle).status === "done", "dragged to done (DB)");
-  await until(`${article(dragTitle)}?.closest(".dv-col").getAttribute("aria-label").startsWith("Done")`, "card shown in Done");
+  await until(`${article(dragTitle)}?.closest(".board-col").getAttribute("aria-label").startsWith("Done")`, "card shown in Done");
   check((await columnOf(dragTitle)) === "Done", "Board drag: dropping on Done moves the task to Done (DB and UI)");
 
   r = await dragCard(dragTitle, "To do");
   await untilTrue(() => taskRow(dragTitle).status === "todo", "dragged back to todo (DB)");
-  await until(`${article(dragTitle)}?.closest(".dv-col").getAttribute("aria-label").startsWith("To do")`, "card shown in To do");
+  await until(`${article(dragTitle)}?.closest(".board-col").getAttribute("aria-label").startsWith("To do")`, "card shown in To do");
   check((await columnOf(dragTitle)) === "To do", "Board drag: a finished task can be dragged back to To do");
 
   // A column a user task may not enter refuses the drop.
-  r = await dragCard(dragTitle, "Verifying", { end: true });
+  r = await dragCard(dragTitle, "Being checked", { end: true });
   await sleep(600);
   check(!r.accepts && taskRow(dragTitle).status === "todo", "Board drag: Verifying does not accept a user task (no drop target, DB unchanged)");
 
@@ -488,9 +490,9 @@ await step("Board drag and drop", async () => {
 // Forge: Dashboard
 await step("Dashboard", async () => {
   const before = problems.length;
-  await rail("Dashboard");
+  await rail("Progress");
   await until(sees("versions saved"), "dashboard");
-  const shown = await page(`[...document.querySelectorAll(".dv-tile")].find((t) => t.textContent.includes("versions saved")).querySelector("b").textContent`);
+  const shown = await page(`[...document.querySelectorAll(".stats > *")].find((t) => t.textContent.includes("versions saved")).querySelector("span").textContent`);
   check(Number(shown.replace(/,/g, "")) === commitCount, `Dashboard: shows the repository's real commit count (${commitCount})`);
   check(await page(sees("Fix greeting to take a name")), "Dashboard: shows the latest commit");
   noProblemsSince(before, "Dashboard");
@@ -499,34 +501,33 @@ await step("Dashboard", async () => {
 // Forge: Tests (+ AI review)
 await step("Tests", async () => {
   const before = problems.length;
-  await rail("Tests");
-  await until(sees("Test command"), "tests page");
+  await rail("Checks");
+  await until(sees("Command that checks your project"), "checks page");
   const runs = () => query("SELECT passed,exit_code,command,trigger FROM test_runs WHERE workspace_id=? ORDER BY id", workspaceId);
   const start = runs().length;
-  await setText(field(".dv", "Test command"), 'node -e "process.exit(0)"');
-  await click(".dv form button", "Save");
-  await until(`!document.querySelector(".dv form button").disabled === false`, "saved");
-  await until(`[...document.querySelectorAll(".dv button")].some((b) => b.textContent.trim() === "Run the tests now" && !b.disabled)`, "Run tests enabled");
-  await click(".dv button", "Run the tests now");
-  await until(sees("Passed"), "passed run", 40);
+  await setText(field(".check-now", "Command that checks your project"), 'node -e "process.exit(0)"');
+  await click(".check-now form button", "Save");
+  await until(`[...document.querySelectorAll(".check-now button")].some((b) => b.textContent.trim() === "Check now" && !b.disabled)`, "Run tests enabled");
+  await click(".check-now button", "Check now");
+  await until(sees("It works"), "passed run", 40);
   check(runs().length === start + 1 && runs().at(-1).passed === 1 && runs().at(-1).exit_code === 0, "Tests: a passing command gives a Passed run (UI and test_runs)");
 
-  await setText(field(".dv", "Test command"), 'node -e "process.exit(3)"');
-  await click(".dv form button", "Save");
-  await until(`[...document.querySelectorAll(".dv button")].some((b) => b.textContent.trim() === "Run the tests now" && !b.disabled)`, "Run tests enabled again");
-  await click(".dv button", "Run the tests now");
-  await until(sees("Failed (error code 3)"), "failed run", 40);
+  await setText(field(".check-now", "Command that checks your project"), `node -e "console.log('two pages are broken');process.exit(3)"`);
+  await click(".check-now form button", "Save");
+  await until(`[...document.querySelectorAll(".check-now button")].some((b) => b.textContent.trim() === "Check now" && !b.disabled)`, "Run tests enabled again");
+  await click(".check-now button", "Check now");
+  await until(sees("Something is broken"), "failed run", 40);
   const last = runs().at(-1);
   check(runs().length === start + 2 && last.passed === 0 && last.exit_code === 3 && last.trigger === "manual", "Tests: a failing command gives a Failed run with its exit code (test_runs)");
-  await click(".dv button", "Show output");
-  check(await page(sees("process.exit(3)")), "Tests: the output of a run can be opened");
+  await click(".fold summary", "Found a problem");
+  check(await page(sees("two pages are broken")), "Tests: the output of a run can be opened");
   noProblemsSince(before, "Tests");
 });
 
 await step("AI review", async () => {
   const before = problems.length;
-  await click(".seg-bar button", "AI review");
-  await click(".dv button", "Start the review");
+  await click('.page [role="tab"]', "Ask the AI");
+  await click(".page button", "Look for mistakes");
   await confirmDialog();
   await until(sees("Trim result is not validated"), "review findings", 30);
   const rows = query("SELECT scope,findings,model FROM reviews WHERE workspace_id=? ORDER BY id DESC", workspaceId);
@@ -534,8 +535,8 @@ await step("AI review", async () => {
   const sent = callsOf("review").at(-1)?.user ?? "";
   check(sent.includes("trim()") && sent.includes("<diff>"), "AI review: the working diff was what the model received");
   const tasksBefore = query("SELECT COUNT(*) AS n FROM tasks WHERE workspace_id=?", workspaceId)[0].n;
-  await click(".dv-finding summary", "Trim result");
-  await click(".dv-finding button", "Turn this into a Board task");
+  await click(".ai-review summary", "Trim result");
+  await click(".ai-review button", "Add to my to-do list");
   await untilTrue(() => query("SELECT COUNT(*) AS n FROM tasks WHERE workspace_id=?", workspaceId)[0].n === tasksBefore + 1, "task from finding");
   check(true, "AI review: a finding becomes a Board task");
   noProblemsSince(before, "AI review");
@@ -544,22 +545,22 @@ await step("AI review", async () => {
 // Forge: Deploy (never connects)
 await step("Deploy", async () => {
   const before = problems.length;
-  await rail("Deploy");
-  await until(any("Connect your Vercel account", "Connected as"), "deploy page");
-  const connected = await page(sees("Connected as"));
-  check(true, connected ? "Deploy: renders (this machine already has a Vercel token; nothing was called)" : "Deploy: renders its not-connected state");
+  await rail("Websites");
+  await until(`${sees("Connect Vercel to see your websites")} || (!!document.querySelector('nav[aria-label="Your websites"]') || ${sees("No websites yet")})`, "websites page", 40);
+  const connected = !(await page(sees("Connect Vercel to see your websites")));
+  check(true, connected ? "Deploy: renders (this machine already has a Vercel key; websites were only read)" : "Deploy: renders its not-connected state");
   noProblemsSince(before, "Deploy");
 });
 
 // Forge: Shiplog
 await step("Shiplog", async () => {
   const before = problems.length;
-  await rail("Shiplog");
-  await until(sees("Saved versions to write about"), "shiplog");
+  await rail("Posts");
+  await until(sees("What is it about?"), "posts page");
   await until(sees("Add farewell"), "commit candidates");
   check(true, "Shiplog: commits are listed");
-  await page(`[...document.querySelectorAll(".dv-commits li")].find((l) => l.textContent.includes("Add farewell")).querySelector("input").click()`);
-  await click(".dv button", "Write a post from 1 saved version");
+  await page(`[...document.querySelectorAll("label.pick")].find((l) => l.textContent.includes("Add farewell")).querySelector("input").click()`);
+  await click(".pick-do button", "Write a post");
   await until(`!!document.querySelector('textarea[aria-label="Post text"]')`, "draft", 30);
   const text = await page(`document.querySelector('textarea[aria-label="Post text"]').value`);
   check(text === POST, "Shiplog: the draft is the model's text");
@@ -567,14 +568,24 @@ await step("Shiplog", async () => {
   check(sent.includes("Add farewell so users can say goodbye") && sent.includes("farewell.ts"), "Shiplog: the model received the commit and its files");
   const posts = () => query("SELECT status,model,commits FROM shiplog_posts WHERE workspace_id=? ORDER BY id DESC", workspaceId);
   check(posts()[0]?.status === "draft" && posts()[0].model === "e2e-model", "Shiplog: the draft is stored as a draft");
-  await click(".dv-post button", "Approve");
-  await untilTrue(() => posts()[0]?.status === "approved", "approved");
-  await until(`!![...document.querySelectorAll(".dv-post button")].find((b) => b.textContent.trim().startsWith("Publish now"))`, "approved post actions");
-  check(true, "Shiplog: Approve moves the post to approved");
-  const publishDisabled = await page(`[...document.querySelectorAll(".dv-post button")].find((b) => b.textContent.trim() === "Publish now to LinkedIn").disabled`);
-  const linkedin = await page(sees("Connected ✓"));
-  check(linkedin || publishDisabled, "Shiplog: publishing needs a LinkedIn connection (not clicked)");
-  check(posts()[0].status === "approved", "Shiplog: nothing was published");
+  // Posting asks first. Saying no leaves the draft alone; without LinkedIn there is only "Copy text".
+  await until(`[...document.querySelectorAll(".post button")].some((b) => b.textContent.trim() === "Copy text")`, "post buttons");
+  const postButton = await page(`[...document.querySelectorAll(".post button")].some((b) => b.textContent.trim() === "Post on LinkedIn")`);
+  const linkedin = (await ipc("shiplog_state", { workspaceId })).linkedin_connected;
+  check(postButton === linkedin, "Shiplog: posting is only offered with a LinkedIn connection");
+  if (postButton) {
+    await click(".post button", "Post on LinkedIn");
+    await until(`!!document.querySelector(".dialog")`, "posting asks first");
+    await click(".dialog button", "Cancel");
+  }
+  check(posts()[0].status === "draft", "Shiplog: nothing is approved or published without a yes");
+  // Only asked where no LinkedIn account could receive it.
+  if (!linkedin) {
+    const refused = await ipcError("shiplog_publish", { workspaceId, id: query("SELECT id FROM shiplog_posts WHERE workspace_id=? ORDER BY id DESC", workspaceId)[0].id });
+    check(!!refused && posts()[0].status === "draft", "Shiplog: the backend refuses to publish a post nobody approved");
+  }
+  await ipc("shiplog_approve", { workspaceId, id: query("SELECT id FROM shiplog_posts WHERE workspace_id=? ORDER BY id DESC", workspaceId)[0].id });
+  check(posts()[0].status === "approved", "Shiplog: the owner's yes moves the post to approved");
   noProblemsSince(before, "Shiplog");
 });
 
@@ -586,31 +597,31 @@ await step("Shiplog schedule", async () => {
     console.log("SKIP Shiplog schedule: this machine has a LinkedIn token saved; not scheduling anything that could post");
     return;
   }
-  await rail("Shiplog");
-  await until(`!![...document.querySelectorAll(".dv-post button")].find((b) => b.textContent.trim().startsWith("Publish now"))`, "approved post");
+  await rail("Posts");
+  await until(`!!document.querySelector(".post textarea")`, "approved post");
   const post = () => query("SELECT id,status,scheduled_at,error,published_at,external_url FROM shiplog_posts WHERE workspace_id=? ORDER BY id DESC", workspaceId)[0];
   const id = post().id;
   check(post().status === "approved", "Shiplog schedule: starts from an approved post");
   // Without a connection the page itself will not schedule: the button is off.
-  const off = await page(`[...document.querySelectorAll(".dv-post button")].find((b) => b.textContent.trim() === "Publish at this time").disabled`);
-  check(off === true, "Shiplog schedule: the Schedule button is disabled while LinkedIn is not connected");
+  const off = await page(`![...document.querySelectorAll(".post button")].some((b) => /^Post (later|it then)/.test(b.textContent.trim()))`);
+  check(off === true, "Shiplog schedule: posting later is not offered while LinkedIn is not connected");
   // What the button calls, as a post scheduled earlier would be if the token expired afterwards.
   const at = Date.now() + 20_000;
   await ipc("shiplog_schedule", { workspaceId, id, at });
   check(post().status === "approved" && post().scheduled_at === at, "Shiplog schedule: the post is stored as approved with its time (DB)");
-  await until(`${sees("scheduled for")} && !![...document.querySelectorAll(".dv-post button")].find((b) => b.textContent.trim() === "Cancel the schedule")`, "scheduled in the UI", 10);
+  await until(`${sees("Goes out on")} && [...document.querySelectorAll(".post button")].some((b) => b.textContent.trim() === "Don’t post it")`, "scheduled in the UI", 10);
   check(true, "Shiplog schedule: the page shows the schedule");
   await untilTrue(() => post().status !== "approved", "the scheduler to act", 45);
   const done = post();
   check(done.status === "failed" && done.scheduled_at === null, "Shiplog schedule: the scheduler marks the due post failed and clears its time (DB)");
   check(/linkedin token on the keys page/i.test(done.error), `Shiplog schedule: the error says to connect LinkedIn ("${done.error}")`);
   check(!done.published_at && !done.external_url, "Shiplog schedule: nothing was published");
-  await until(`${sees(done.error)} && !![...document.querySelectorAll(".dv-post .dv-badge")].find((b) => b.textContent.trim() === "Failed")`, "failure in the UI", 12);
-  check(true, "Shiplog schedule: the page shows the failed badge and the error");
+  await until(`!!document.querySelector(".post .warn") && /LinkedIn/.test(document.querySelector(".post .warn").innerText)`, "failure in the UI", 12);
+  check(true, "Shiplog schedule: the page says what went wrong");
   const audit = query("SELECT outcome FROM audit_events WHERE action='shiplog.publish' AND target=? ORDER BY id", `post #${id} (scheduled)`);
   // Post ids can be reused after a delete, so only the newest record is this run's.
   check(audit.length >= 1 && audit.at(-1).outcome !== "ok", "Shiplog schedule: the failed attempt is audited");
-  await click(".dv-post button", "Delete");
+  await click(".post button", "Delete");
   await untilTrue(() => !post(), "failed post deleted");
   noProblemsSince(before, "Shiplog schedule");
 });
@@ -618,16 +629,16 @@ await step("Shiplog schedule", async () => {
 // Forge: tests run on their own after a new commit.
 await step("Test auto-run", async () => {
   const before = problems.length;
-  await rail("Tests");
-  await until(sees("Test command"), "tests page");
+  await rail("Checks");
+  await until(`!!document.querySelector(".check-now")`, "checks page");
   const key = `tests.auto:${workspaceId}`;
   const setting = () => query("SELECT value FROM settings WHERE key=?", key)[0]?.value;
   const runs = () => query("SELECT id,trigger,head,passed FROM test_runs WHERE workspace_id=? ORDER BY id", workspaceId);
-  const idle = `[...document.querySelectorAll(".dv button")].some((b) => b.textContent.trim() === "Run the tests now" && !b.disabled)`;
-  await setText(field(".dv", "Test command"), 'node -e "process.exit(0)"');
-  await click(".dv form button", "Save");
+  const idle = `[...document.querySelectorAll(".check-now button")].some((b) => b.textContent.trim() === "Check now" && !b.disabled)`;
+  await setText(field(".check-now", "Command that checks your project"), 'node -e "process.exit(0)"');
+  await click(".check-now form button", "Save");
   await until(idle, "Run tests enabled");
-  const box = `[...document.querySelectorAll(".dv label.check")].find((l) => l.textContent.includes("after every saved version")).querySelector("input")`;
+  const box = `[...document.querySelectorAll(".check-now label")].find((l) => l.textContent.includes("Check each time I save a version")).querySelector("input")`;
   if (await page(`${box}.checked`)) await page(`${box}.click()`);
   await untilTrue(() => setting() !== "1", "auto off");
   const autoBefore = runs().filter((r) => r.trigger === "commit").length;
@@ -645,7 +656,8 @@ await step("Test auto-run", async () => {
   await untilTrue(() => runs().some((r) => r.trigger === "commit" && r.head === head), "a commit-triggered run for the new HEAD", 40);
   const run = runs().find((r) => r.trigger === "commit" && r.head === head);
   check(run.passed === 1, "Test auto-run: a run with trigger 'commit' exists for the new HEAD and passed (test_runs)");
-  await until(sees("a new saved version"), "run listed");
+  // Results start folded, and the new one arrives with the page's next refresh.
+  await until(`(document.querySelectorAll(".fold").forEach((d) => (d.open = true)), ${sees("because you saved a version")})`, "run listed");
   await sleep(14000);
   check(runs().filter((r) => r.head === head).length === 1, "Test auto-run: no second run happens for the same HEAD");
   await page(`${box}.click()`);
@@ -663,10 +675,11 @@ const ventureRow = () => query("SELECT id FROM ventures WHERE name=?", ventureNa
 await step("Venture and Spark Session", async () => {
   const before = problems.length;
   await mode("Business");
-  await until(all("Describe your idea", "Talk to people"), "path menu");
-  await rail("Describe your idea");
+  await until(`document.querySelectorAll(".path-rail button[data-state]").length === 5`, "path menu");
+  await rail("Idea");
   await until(`!!document.querySelector(".lp-picker")`, "picker");
-  await click(".lp-picker button", "New");
+  await openIdeas();
+  await click(".lp-picker .menu button", "New");
   await until(`!!document.querySelector(".dialog input")`, "name dialog");
   await setText(`document.querySelector(".dialog input")`, ventureName);
   await click(".dialog button.primary", "Save");
@@ -679,17 +692,17 @@ await step("Venture and Spark Session", async () => {
 
   await setText(`document.querySelector(".lp textarea")`, "An invoicing app for independent plumbers who hate paperwork.");
   await click(".lp button", "Write it up");
-  await until(sees("saved version 1"), "brief v1", 30);
+  await until(sees("Version 1"), "brief v1", 30);
   const v1 = query("SELECT version,brief,reason FROM brief_versions WHERE venture_id=? ORDER BY version", ventureId);
   check(v1.length === 1 && JSON.parse(v1[0].brief).one_liner.includes("plumbers"), "Spark: idea becomes brief v1 (DB)");
   check(callsOf("spark_start").at(-1)?.user.includes("independent plumbers who hate paperwork"), "Spark: the model received the founder's own words");
   check(await page(`[...document.querySelectorAll(".lp-form input, .lp-form textarea")].some((e) => e.value.includes("Independent plumbers working alone"))`), "Spark: the brief form shows the new brief");
 
-  await click(".lp button", "Ask me the next question");
+  await click(".lp button", "Ask me a question");
   await until(sees("How will you charge plumbers?"), "question", 30);
   check(query("SELECT decision FROM spark_turns WHERE venture_id=?", ventureId).at(-1)?.decision === "pending", "Spark: the next question is stored as pending");
   await click(".lp button", "Accept");
-  await until(sees("saved version 2"), "brief v2", 30);
+  await until(sees("Version 2"), "brief v2", 30);
   const rows = query("SELECT version,brief,reason FROM brief_versions WHERE venture_id=? ORDER BY version", ventureId);
   check(rows.length === 2 && JSON.parse(rows[1].brief).revenue_model.includes("subscription") && rows[1].reason.startsWith("Spark answer"), "Spark: accepting the answer creates brief v2 (DB)");
   check(query("SELECT decision,answer FROM spark_turns WHERE venture_id=?", ventureId).at(-1)?.decision === "accepted", "Spark: the decision is recorded as accepted");
@@ -700,9 +713,8 @@ await step("Venture and Spark Session", async () => {
 
 await step("War Room", async () => {
   const before = problems.length;
-  await rail("Test your idea");
-  await until(sees("Review my idea"), "idea review");
-  await click(".lp button", "Review my idea");
+  await rail("Review");
+    await click(".lp button", "Review my idea");
     await until(`!!document.querySelector(".lp-big")`, "score", 40);
   const expected = Math.round((SCORES.Skeptic + SCORES.Champion + SCORES.Operator) / 3);
   await until(`Number(document.querySelector(".lp-big").textContent) === ${expected}`, "score to finish counting", 5).catch(() => {});
@@ -717,10 +729,10 @@ await step("War Room", async () => {
 
 await step("Cofounder", async () => {
   const before = problems.length;
-  await rail("Ask for advice");
+  await rail("Advice");
   await until(`!!document.querySelector(".lp-chat textarea")`, "cofounder");
   await setText(`document.querySelector(".lp-chat textarea")`, "What should I do this week?");
-  await click(".lp-chat button", "Send");
+  await click(".lp-chat .composer button.primary", "");
   // The reply is slow on purpose: see it partly written.
   let partial = false;
   for (let i = 0; i < 40 && !partial; i++) {
@@ -740,10 +752,10 @@ await step("Cofounder", async () => {
 
 await step("Moodboard", async () => {
   const before = problems.length;
-  await rail("Choose a look");
-  await until(sees("Sites to learn from"), "moodboard");
+  await rail("Design");
+  await until(sees("Sites you like"), "moodboard");
   const url = `http://127.0.0.1:${site.address().port}/`;
-  await setText(field(".lp", "Name for this look"), "E2E reference");
+  await setText(field(".lp", "Name for this design"), "E2E reference");
   await setText(`document.querySelector(".lp textarea")`, url);
   await click(".lp button", "Read these websites");
   await until(`${sees("E2E reference")} && !!document.querySelector(".lp-swatch")`, "profile", 40);
@@ -764,47 +776,48 @@ await step("Moodboard", async () => {
 
 await step("Landing", async () => {
   const before = problems.length;
-  await rail("Put your page online");
-  await until(`[...document.querySelectorAll(".lp button")].some((b) => b.textContent.trim() === "Write the landing page")`, "landing");
-  await setText(field(".lp", "Look of the page"), String(globalThis.profileId));
-  await click(".lp button", "Write the landing page");
+  await rail("Website");
+  await until(`[...document.querySelectorAll(".lp button")].some((b) => b.textContent.trim() === "Write my website")`, "landing");
+  await setText(field(".lp", "Design"), String(globalThis.profileId));
+  await click(".lp button", "Write my website");
   await until(`!!document.querySelector("iframe.lp-preview")`, "preview", 40);
   const frame = () => page(`document.querySelector("iframe.lp-preview").getAttribute("srcdoc") ?? ""`);
   await untilTrue(async () => (await frame()).includes("Stop writing invoices by hand"), "headline in preview");
   const html = await frame();
   check(html.includes("<html") && html.includes("Join the list") && html.includes("/api/lead"), "Landing: the preview is a full page with the sign-up form");
+  check(!/<script(?![^>]*ld\+json)/i.test(html) && (await page(`document.querySelector("iframe.lp-preview").getAttribute("sandbox") === ""`)), "Landing: the preview is locked down and carries no script to run");
   check(html.toLowerCase().includes("#ff5733") || html.toLowerCase().includes("#0f172a"), "Landing: the chosen design profile's colors are used");
   const pageRow = query("SELECT id,design_profile_id,brief_version FROM landing_pages WHERE venture_id=?", ventureId)[0];
   check(pageRow?.design_profile_id === globalThis.profileId && pageRow.brief_version === 2, "Landing: the page is stored with its design profile and brief version");
-  check((await page(sees("not published yet"))), "Landing: shows as not deployed");
+  check((await page(sees("Not published"))), "Landing: shows as not deployed");
 
   await setText(`document.querySelector(".lp-inline input")`, "make the headline shorter");
-  await click(".lp-inline button", "Make this change");
+  await click(".lp-inline button", "Change it");
   await untilTrue(async () => (await frame()).includes("Invoices in seconds"), "edited headline", 40);
   const revisions = query("SELECT instruction FROM landing_revisions WHERE page_id=? ORDER BY id", pageRow.id);
   check(revisions.length === 2 && revisions[0].instruction === "generated" && revisions[1].instruction === "make the headline shorter", "Landing: a natural-language edit creates a revision (DB)");
   check(callsOf("landing_edit").length === 1 && callsOf("landing_edit")[0].user.includes("make the headline shorter"), "Landing: the model received the instruction");
-  check(await page(all("Publish", "Sign-up storage", "Vercel")), "Landing: the Publish section shows its Blob/Vercel setup");
-  const publishDisabled = await page(`[...document.querySelectorAll(".lp button")].find((b) => b.textContent.trim() === "Publish the page")?.disabled`);
-  const vercelConnected = await page(sees("Vercel: connected"));
+  check(await page(any("makes a private place for sign-ups", "Connect Vercel")), "Landing: the Publish section says what it needs or sets up");
+  const publishDisabled = await page(`[...document.querySelectorAll(".lp button")].find((b) => b.textContent.trim() === "Publish")?.disabled`);
+  const vercelConnected = !(await page(sees("Connect Vercel")));
   check(publishDisabled === !vercelConnected, "Landing: Publish is enabled exactly when Vercel is connected (nothing was deployed)");
   noProblemsSince(before, "Landing");
 });
 
 await step("Leads", async () => {
   const before = problems.length;
-  await rail("Talk to people");
+  await rail("People");
   await until(sees("Nobody here yet"), "leads empty state");
-  const exportDisabled = await page(`[...document.querySelectorAll(".lp button")].find((b) => b.textContent.trim() === "Save the list as a spreadsheet").disabled`);
+  const exportDisabled = await page(`[...document.querySelectorAll(".lp button")].find((b) => b.textContent.trim() === "Save as spreadsheet").disabled`);
   check(exportDisabled, "Leads: shows no leads and nothing to export (no Blob call made)");
   await click(".lp button", "Add a person");
   await setText(field(".lead-form", "Email"), "Pat@Example.com");
   await setText(field(".lead-form", "Name"), "Pat Plumber");
-  await click(".lead-form button", "Save this person");
+  await click(".lead-form button", "Save");
   await until(sees("History"), "lead panel");
   await setText(field(".lead-form", "Where do things stand?"), "contacted");
-  await until(sees("Contacted (1)"), "stage count");
-  await setText(field(".lp-section", "If they replied"), "How much is it?");
+  await until(`!!document.querySelector('.people-list .stage[data-stage="contacted"]')`, "stage in the list");
+  await setText(field(".person", "If they replied"), "How much is it?");
   await click(".lp button", "Draft an email");
   await until(all("About your question", "a question"), "email draft", 30);
   const lead = query("SELECT id,email,source,stage FROM leads WHERE email='pat@example.com'")[0];
@@ -817,9 +830,9 @@ await step("Leads", async () => {
   await rail("Home");
   await until(all("Waiting for you", "1 person to follow up with today"), "waiting list");
   check(true, "Home: a due follow-up shows under Waiting for you");
-  await rail("Talk to people");
+  await rail("People");
   await until(sees(lead.email), "back on people");
-  await click(".lp tr button", "Open");
+  await click(".people-list tr button", "");
   await click(".lp button", "Delete this person");
   await confirmDialog();
   await until(sees("Nobody here yet"), "lead deleted");
@@ -829,24 +842,24 @@ await step("Leads", async () => {
 
 await step("Testimonials", async () => {
   const before = problems.length;
-  await rail("Kind words");
-  await until(sees("No testimonials yet"), "testimonials empty state");
+  await rail("Customer quotes");
+  await until(sees("No quotes yet"), "testimonials empty state");
   await setText(field(".lead-form", "Their words"), "Saved me hours <b>every week</b>");
   await setText(field(".lead-form", "Their name"), "Sam Pipe");
   await click(".lead-form label.check", "They said");
-  await click(".lead-form button", "Save testimonial");
-  await until(sees("Waiting for your decision"), "pending testimonial");
+  await click(".lead-form button", "Save");
+  await until(sees("Not decided yet"), "pending testimonial");
   const row = query("SELECT status,venture_id FROM testimonials WHERE name='Sam Pipe'")[0];
   const pageRow = query("SELECT id FROM landing_pages WHERE venture_id=?", row.venture_id)[0];
   const html = () => ipc("landing_preview", { pageId: pageRow.id });
   check(row.status === "pending" && !(await html()).includes("Sam Pipe"), "Testimonials: a new one waits and is not on the page");
-  await click(".testimonial button", "Approve");
-  await until(sees("Approved"), "approved");
+  await click(".testimonial button", "Show on my website");
+  await until(`!!document.querySelector('.testimonial[data-status="approved"]')`, "approved");
   const shown = await html();
   check(shown.includes("Sam Pipe") && shown.includes("&lt;b&gt;every week"), "Testimonials: the approved one is on the page, escaped");
   await click(".testimonial button", "Delete");
   await confirmDialog();
-  await until(sees("No testimonials yet"), "testimonial deleted");
+  await until(sees("No quotes yet"), "testimonial deleted");
   check(!(await html()).includes("Sam Pipe"), "Testimonials: deleting takes it off the page");
   noProblemsSince(before, "Testimonials");
 });
@@ -855,28 +868,28 @@ await step("Moodboard refine", async () => {
   const before = problems.length;
   // Profiles with this name from an interrupted earlier run would be ambiguous in the list.
   for (const p of await ipc("moodboard_profiles")) if (p.name === "E2E reference" && p.id !== globalThis.profileId) await ipc("moodboard_delete", { id: p.id });
-  await rail("Choose a look");
+  await rail("Design");
   await until(`!!document.querySelector(".lp-chips button.lp-chip")`, "profile list");
   await click(".lp-chips button.lp-chip", "E2E reference");
-  await until(sees("Adjust it with words"), "profile detail");
+  await until(`!!document.querySelector(".look-detail")`, "look detail");
   const profile = () => query("SELECT tokens,updated_at FROM design_profiles WHERE id=?", globalThis.profileId)[0];
   const original = profile();
   const refineCalls = callsOf("moodboard_refine").length;
 
   await setText(`document.querySelector(".lp-inline input")`, "warmer colors and rounder corners");
-  await click(".lp-inline button", "Adjust the look");
+  await click(".lp-inline button", "Adjust");
   await untilTrue(() => profile().tokens !== original.tokens, "refined tokens saved", 30);
   const saved = JSON.parse(profile().tokens);
   check(saved.colors[0].value === "#ff8800" && saved.fonts[0].value === "Georgia, serif" && saved.radii[0].value === "2px", "Moodboard refine: valid tokens from the model are saved (colors are normalised to lowercase hex)");
   check(profile().updated_at > original.updated_at, "Moodboard refine: the profile's update time moves");
-  await until(`${sees("Design settings updated")} && document.body.innerText.toLowerCase().includes("#ff8800") && ${sees("Georgia")}`, "refined tokens shown");
+  await until(`${sees("Design updated")} && document.body.innerText.toLowerCase().includes("#ff8800") && ${sees("Georgia")}`, "refined tokens shown");
   check(true, "Moodboard refine: the new colors and fonts are visible on the page");
   check(callsOf("moodboard_refine").length === refineCalls + 1 && callsOf("moodboard_refine").at(-1).user.includes("warmer colors and rounder corners") && callsOf("moodboard_refine").at(-1).user.includes("#ff5733"), "Moodboard refine: the model received the instruction and the current tokens");
   check(await page(`document.querySelector(".lp-inline input").value === ""`), "Moodboard refine: the instruction box is cleared after success");
 
   const good = profile();
   await setText(`document.querySelector(".lp-inline input")`, "break it");
-  await click(".lp-inline button", "Adjust the look");
+  await click(".lp-inline button", "Adjust");
   await until(`!!document.querySelector(".error[role=alert]")`, "error banner", 30);
   const message = await page(`document.querySelector(".error[role=alert] span").textContent`);
   check(message.length > 10, `Moodboard refine: an invalid color is refused with an error ("${message.slice(0, 90)}")`);
@@ -890,12 +903,12 @@ await step("Moodboard refine", async () => {
 
 await step("Spark modify and reject", async () => {
   const before = problems.length;
-  await rail("Describe your idea");
-  await until(sees("Tell us about it"), "idea page");
+  await rail("Idea");
+  await until(sees("Fill the gaps"), "idea page");
   const versions = () => query("SELECT version,brief,reason FROM brief_versions WHERE venture_id=? ORDER BY version", ventureId);
   const turns = () => query("SELECT id,topic,decision,answer FROM spark_turns WHERE venture_id=? ORDER BY id", ventureId);
   const start = versions().length;
-  await click(".lp button", "Ask me the next question");
+  await click(".lp button", "Ask me a question");
   await until(sees("How will you charge plumbers?"), "question", 30);
   await click(".lp button", "Change it");
   await until(`!!document.querySelector('.lp textarea[placeholder="Write your own answer"]')`, "answer box");
@@ -908,21 +921,21 @@ await step("Spark modify and reject", async () => {
   check(callsOf("spark_merge").at(-1).user.includes(OWN_ANSWER) && !callsOf("spark_merge").at(-1).user.includes("Possibly a flat monthly"), "Spark modify: the model merged the founder's text, not its own suggestion");
   const modified = turns().at(-1);
   check(modified.decision === "modified" && modified.answer === OWN_ANSWER, "Spark modify: the turn is recorded as modified with the founder's text");
-  await until(`${sees("saved version " + (start + 1))} && ${sees("→ modified: " + OWN_ANSWER)}`, "decision shown");
+  await until(`${sees("Version " + (start + 1))} && ${sees("→ Your answer: " + OWN_ANSWER)}`, "decision shown");
   check(true, "Spark modify: the page shows the new brief version and the decision");
 
   const mergesBefore = callsOf("spark_merge").length;
   const turnsBefore = turns().length;
-  await click(".lp button", "Ask me the next question");
-  await until(`${sees("How will you charge plumbers?")} && [...document.querySelectorAll(".lp button")].some((b) => b.textContent.trim() === "Skip this question")`, "second question", 30);
+  await click(".lp button", "Ask me a question");
+  await until(`${sees("How will you charge plumbers?")} && [...document.querySelectorAll(".lp button")].some((b) => b.textContent.trim() === "Skip")`, "second question", 30);
   await untilTrue(() => turns().length === turnsBefore + 1 && turns().at(-1).decision === "pending", "pending turn");
   const latest = versions().at(-1);
-  await click(".lp button", "Skip this question");
+  await click(".lp button", "Skip");
   await untilTrue(() => turns().at(-1).decision === "rejected", "rejected turn", 15);
   check(turns().at(-1).answer === null, "Spark reject: the turn is recorded as rejected with no answer");
   check(versions().length === start + 1 && versions().at(-1).brief === latest.brief, "Spark reject: the brief version is unchanged");
   check(callsOf("spark_merge").length === mergesBefore, "Spark reject: no merge call was made");
-  await until(`${sees("→ rejected")} && ${sees("saved version " + (start + 1))} && ![...document.querySelectorAll(".lp button")].some((b) => b.textContent.trim() === "Skip this question")`, "reject shown");
+  await until(`${sees("→ Skipped")} && ${sees("Version " + (start + 1))} && ![...document.querySelectorAll(".lp button")].some((b) => b.textContent.trim() === "Skip")`, "reject shown");
   check(true, "Spark reject: the page shows the question as rejected and the brief still at the same version");
   noProblemsSince(before, "Spark modify and reject");
 });
@@ -931,41 +944,36 @@ await step("Keys page", async () => {
   const before = problems.length;
   // The other pages send people to the Keys page: Landing (Publish), Deploy and Shiplog.
   await mode("Business");
-  await rail("Put your page online");
-  await until(sees("Publishing needs your Vercel connection"), "landing publish section");
-  // The button only shows when Vercel is not connected; Blob storage is created by StartIt when publishing.
-  if (await page(sees("Vercel: not added yet"))) {
-    await click("main button", "Add it on the Keys page");
-    await until(all("Add an AI account", "Get a Vercel token"), "keys page from Landing");
-    check(true, "Keys: Landing's 'Add it on the Keys page' button opens the Keys page");
+  await rail("Website");
+  await until(`!!document.querySelector(".publish button.primary")`, "publish section");
+  // The link only shows when Vercel is not connected; Blob storage is created by StartIt when publishing.
+  if (await page(sees("Connect Vercel"))) {
+    await click(".publish button", "Connect Vercel");
+    await until(all("Get a Vercel token"), "keys page from Website");
+    check(true, "Keys: the Website page's 'Connect Vercel' opens the Keys page");
   } else {
-    check(await page(sees("StartIt creates it when you publish")), "Landing: Publish says StartIt creates the sign-up storage itself");
+    check(await page(any("makes a private place for sign-ups", "Publish changes")), "Website: Publish says StartIt sets up the sign-up storage itself");
   }
 
   await mode("Code");
-  await rail("Deploy");
-  await until(any("Connect your Vercel account", "Connected as"), "deploy page");
-  const vercelOn = await page(sees("Connected as"));
-  await click("main button", vercelOn ? "Change this on the Keys page" : "Add it on the Keys page");
-  await until(sees("Add an AI account"), "keys page from Deploy");
-  check(true, "Keys: Deploy's button opens the Keys page");
+  await rail("Websites");
+  await sleep(2500);
+  if (await page(sees("Connect Vercel to see your websites"))) {
+    await click("main .blank button", "");
+    await until(sees("Keys are kept in this computer"), "keys page from Websites");
+    check(true, "Keys: the Websites page opens the Keys page");
+  }
 
-  await rail("Shiplog");
-  await until(sees("Saved versions to write about"), "shiplog");
-  const linkedinOn = await page(sees("Connected ✓"));
-  await click("main button", linkedinOn ? "Change this on the Keys page" : "Add it on the Keys page");
-  await until(sees("Add an AI account"), "keys page from Shiplog");
-  check(true, "Keys: Shiplog's button opens the Keys page");
 
   // The page itself, reachable from both modes.
   await rail("Keys");
-  await until(all("Add an AI account", "Vercel Blob (collecting leads)", "Open LinkedIn Developers"), "keys page");
+  await until(all("Add an", "Sign-up storage", "Open LinkedIn Developers"), "keys page");
   check(await page(all("How to get this key, step by step", "Add a backup key (optional)") + " || " + sees("Get a Vercel token")), "Keys: directions and the key buttons are shown");
   check(await page(`!!document.querySelector('input[type=password][aria-label="Vercel token"]') && !!document.querySelector('input[type=password][aria-label="LinkedIn token"]')`), "Keys: key fields are password fields");
-  check(await page(all("Nothing to do here", "I already have a Blob token (advanced)")), "Keys: the Blob card says StartIt sets it up and folds away the manual token");
+  check(await page(all("Nothing to do here", "Use storage I made myself (advanced)")), "Keys: the Blob card says StartIt sets it up and folds away the manual token");
   await mode("Business");
   await rail("Keys");
-  await until(sees("Add an AI account"), "keys page in Launchpad");
+  await until(sees("Keys are kept in this computer"), "keys page in Launchpad");
   check(true, "Keys: the rail shows Keys in both Forge and Launchpad");
 
   // A local model needs no key and can be added right here.
@@ -973,7 +981,7 @@ await step("Keys page", async () => {
   const card = `[...document.querySelectorAll(".keys-card")].find((s) => s.textContent.includes("Not saved yet"))`;
   const input = (label) => `[...${card}.querySelectorAll("label")].find((l) => l.textContent.trim().startsWith(${JSON.stringify(label)})).querySelector("input")`;
   await setText(input("Name"), "E2E keys local");
-  await setText(input("Model"), "e2e-keys-model");
+  await setText(input("Which AI"), "e2e-keys-model");
   await page(`${card}.querySelector("button[type=submit]").click()`);
   await untilTrue(async () => (await ipc("provider_list")).some((p) => p.label === "E2E keys local"), "local provider saved");
   const saved = (await ipc("provider_list")).find((p) => p.label === "E2E keys local");
@@ -1007,8 +1015,8 @@ await step("Close to tray setting", async () => {
   console.log(`     close_to_tray was ${original} (stored: ${rawOriginal === null ? "not set" : rawOriginal})`);
   try {
     await rail("Settings");
-    await until(sees("Keep StartIt running in the background when I close the window"), "settings");
-    const box = `[...document.querySelectorAll("label.check")].find((l) => l.textContent.includes("Keep StartIt running in the background")).querySelector("input")`;
+    await until(sees("Keep running when I close the window"), "settings");
+    const box = `[...document.querySelectorAll("label.set-row")].find((l) => l.textContent.includes("Keep running when I close")).querySelector("input")`;
     await until(`${box}.checked === ${original}`, "the box to show the stored setting", 5).catch(() => {});
     check((await page(`${box}.checked`)) === original, `Close to tray: the box shows the stored setting (${original})`);
     await page(`${box}.click()`);
@@ -1047,9 +1055,10 @@ const shoot = async (name) => {
 await step("Every page has a help box", async () => {
   const before = problems.length;
   const pages = [
-    ["Code", "Board", "board"], ["Code", "Dashboard", "dashboard"], ["Code", "Tests", "tests"], ["Code", "Deploy", "deploy"], ["Code", "Shiplog", "shiplog"],
-    ["Business", "Describe your idea", "venture"], ["Business", "Test your idea", "warroom"], ["Business", "Ask for advice", "cofounder"],
-    ["Business", "Choose a look", "moodboard"], ["Business", "Put your page online", "landing"], ["Business", "Talk to people", "leads"], ["Business", "Kind words", "testimonials"],
+    ["Code", "To-do", "board"], ["Code", "Progress", "dashboard"], ["Code", "Checks", "tests"], ["Code", "Websites", "deploy"], ["Code", "Posts", "shiplog"],
+    ["Code", "AI helpers", "agents-helpers"], ["Code", "Activity", "audit"],
+    ["Business", "Idea", "venture"], ["Business", "Review", "warroom"], ["Business", "Advice", "cofounder"],
+    ["Business", "Design", "moodboard"], ["Business", "Website", "landing"], ["Business", "People", "leads"], ["Business", "Customer quotes", "testimonials"],
     ["Business", "Keys", "keys"],
   ];
   for (const [area, label, id] of pages) {
@@ -1059,25 +1068,23 @@ await step("Every page has a help box", async () => {
     await until(`!!document.querySelector('main [data-howto="${id}"]')`, `${label} help box`);
     await shoot(`page-${id}`);
     await page(`(window.__openAll(), document.querySelectorAll("details.more").forEach((d) => (d.open = true)))`);
-    // After a few visits the box starts closed; open it, as a person would.
+    // It starts closed; open it, as a person would.
     await page(`(() => { const b = document.querySelector('main [data-howto="${id}"] button.howto-head'); if (b.getAttribute("aria-expanded") !== "true") b.click(); })()`);
     const text = await page(`document.querySelector('main [data-howto="${id}"]').innerText`);
     check(text.includes("What this is") && text.includes("How to use it") && (await page(`document.querySelectorAll('main [data-howto="${id}"] ol li').length >= 2`)), `${label}: help box has 'What this is' and numbered steps`);
   }
 
-  // Closing a box is remembered for that page only.
+  // Help never opens by itself.
   await mode("Code");
-  await rail("Board");
+  await rail("To-do");
   await until(`!!document.querySelector('main [data-howto="board"]')`, "board help");
-  await page(`(() => { const b = document.querySelector('main [data-howto="board"] button.howto-head'); if (b.getAttribute("aria-expanded") === "true") b.click(); })()`);
-  await rail("Dashboard");
-  await rail("Board");
+  await rail("Progress");
+  await rail("To-do");
   await until(`!!document.querySelector('main [data-howto="board"]')`, "board help again");
-  check(await page(`document.querySelector('main [data-howto="board"] button.howto-head').getAttribute("aria-expanded") === "false"`), "Help box: staying closed is remembered");
-  check(await page(`JSON.parse(localStorage.getItem("startit.howto.board")).pref === "closed"`), "Help box: the choice is stored per page");
+  check(await page(`document.querySelector('main [data-howto="board"] button.howto-head').getAttribute("aria-expanded") === "false"`), "Help box: starts closed on every visit");
   await page(`document.querySelector('main [data-howto="board"] button.howto-head').click()`);
   await shoot("board");
-  await rail("Shiplog");
+  await rail("Posts");
   await until(`!!document.querySelector('main [data-howto="shiplog"]')`, "shiplog");
   await shoot("shiplog");
 
@@ -1096,12 +1103,12 @@ await step("Every page has a help box", async () => {
   check(await page(sees(`${ticked} of 5 steps done`)), "Home: the progress line agrees with the ticks");
   check(await page(`document.querySelectorAll(".start li.next").length === 1 && !!document.querySelector(".start .now button.primary")`), "Home: exactly one next step is pointed out");
   await shoot("home");
-  await rail("Share your page");
-  await until(`document.querySelector(".step-head")?.textContent.includes("Step 4 of 5")`, "share step");
-  await until(any("First, put your page online", "Your link"), "share body");
+  await rail("Share");
+  await until(`document.querySelector(".page-bar h1")?.textContent === "Share"`, "share page");
+  await until(sees("Your link"), "share body");
   check(true, "Share: says what is needed or shows the link");
   await shoot("share");
-  await rail("Test your idea");
+  await rail("Review");
   await until(`!!document.querySelector(".step-next")`, "step footer");
   await shoot("test-step");
 
@@ -1109,16 +1116,17 @@ await step("Every page has a help box", async () => {
   await rail("Keys");
   await until(`!!document.querySelector('main [data-howto="keys"]')`, "keys");
   await shoot("keys");
-  await rail("Put your page online");
+  await rail("Website");
   await until(`!!document.querySelector("iframe.lp-preview")`, "landing preview");
   await shoot("landing");
   noProblemsSince(before, "Help boxes");
 });
 
 await step("Cleanup", async () => {
-  await rail("Describe your idea");
+  await rail("Idea");
   await until(sees("Your write-up"), "idea page");
-  await click(".lp-picker button", "Delete");
+  await openIdeas();
+  await click(".lp-picker .menu button", "Delete");
   await confirmDialog();
   await untilTrue(() => !ventureRow(), "venture deleted");
   check(query("SELECT COUNT(*) AS n FROM brief_versions WHERE venture_id=?", ventureId)[0].n === 0 && query("SELECT COUNT(*) AS n FROM landing_pages WHERE venture_id=?", ventureId)[0].n === 0, "Venture: deleting removes its brief, reports and landing page");

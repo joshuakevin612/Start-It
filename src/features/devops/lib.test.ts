@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, formatDuration, fromLocalInput, heatmap, lastDays, localDay, percent, toLocalInput } from "./lib";
+import { ago, formatDuration, fromLocalInput, heatmap, lastDays, localDay, percent, toLocalInput , plainSubject } from "./lib";
 
 describe("heatmap", () => {
   const end = "2024-03-12"; // a Tuesday
@@ -48,7 +48,9 @@ describe("heatmap", () => {
   });
 
   it("labels months where they start", () => {
-    expect(map.months[0].col).toBe(0);
+    // Names need three columns, or they print on top of each other.
+    expect(map.months.every((m, i) => i === 0 || m.col - map.months[i - 1].col >= 3)).toBe(true);
+    expect(map.months[0].col).toBeLessThan(3);
     expect(map.months.some((m) => m.label === "Mar" && m.col > 0)).toBe(true);
     expect(new Set(map.months.map((m) => m.col)).size).toBe(map.months.length);
   });
@@ -67,8 +69,8 @@ describe("formatting", () => {
     const now = 1_000_000_000;
     expect(ago(now - 5_000, now)).toBe("just now");
     expect(ago(now - 5 * 60_000, now)).toBe("5 min ago");
-    expect(ago(now - 3 * 3_600_000, now)).toBe("3 h ago");
-    expect(ago(now - 2 * 86_400_000, now)).toBe("2 d ago");
+    expect(ago(now - 3 * 3_600_000, now)).toBe("3 hours ago");
+    expect(ago(now - 2 * 86_400_000, now)).toBe("2 days ago");
   });
 
   it("round-trips local date inputs", () => {
@@ -94,5 +96,12 @@ describe("lastDays", () => {
       { day: "2024-02-29", count: 0 },
       { day: "2024-03-01", count: 3 },
     ]);
+  });
+});
+
+describe("plainSubject", () => {
+  it("drops the codes in front and keeps the words", () => {
+    expect(plainSubject("feat(ui): add dark mode")).toBe("Add dark mode");
+    expect(plainSubject("Fix the login: it hung")).toBe("Fix the login: it hung");
   });
 });

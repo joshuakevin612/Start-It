@@ -1,9 +1,10 @@
+import { Copy } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { launchpadApi, type Venture } from "../../ipc/launchpad";
 import { goTo } from "../../nav";
 import { useStore } from "../../store";
-import More from "../../components/More";
-import { Section } from "./common";
+import Tabs from "../../components/Tabs";
+import PageBar from "../journey/PageBar";
 import { Nightshift, Signal } from "./Growth";
 
 export default function Share({ venture }: { venture: Venture }) {
@@ -38,7 +39,7 @@ export default function Share({ venture }: { venture: Venture }) {
     setBusy(true);
     try {
       const r = await launchpadApi.syncLeads(id, true);
-      say(r.imported ? `${r.imported} new sign-up(s)` : "No new sign-ups yet");
+      say(r.imported ? `${r.imported} new sign-up${r.imported === 1 ? "" : "s"}` : "No new sign-ups yet");
       await load();
     } catch (e) {
       fail(e);
@@ -46,49 +47,52 @@ export default function Share({ venture }: { venture: Venture }) {
     setBusy(false);
   }
 
-  const tools = (
-    <>
-        <More label="Write posts and emails to share it">
-          <Signal venture={venture} />
-        </More>
-        <More label="This week and what to join">
-          <Nightshift venture={venture} />
-        </More>
-    </>
+  const extras = (
+    <section className="panel">
+      <Tabs
+        label="Ways to share"
+        tabs={[
+          { id: "write", label: "Write a post", body: <Signal venture={venture} /> },
+          { id: "week", label: "This week", body: <Nightshift venture={venture} /> },
+        ]}
+      />
+    </section>
   );
-  if (url === undefined) return <p className="hint">Loading…</p>;
-  if (url === null)
-    return (
-      <Section title="First, put your page online">
-        <p>Your link appears here once the page is online.</p>
-        <button className="primary" onClick={() => goTo("landing")}>
-          Go to your page
-        </button>
-        {tools}
-      </Section>
-    );
+  if (url === undefined) return <PageBar title="Share" view="share" />;
   return (
     <>
-      <Section title="Your link">
-        <p>
-          <code>{url}</code>
-        </p>
-        <button onClick={() => void copy(url, "Link")}>Copy the link</button>
-      </Section>
-      <Section title="A message you can send">
-        <p>{message}</p>
-        <button onClick={() => void copy(message, "Message")}>Copy the message</button>
-        <p className="hint">Send it to people who have this problem. Ten of the right people beat a hundred strangers.</p>
-      </Section>
-      <Section title="Who signed up">
-        <p>
-          <b>{count}</b> {count === 1 ? "person has" : "people have"} left their email so far.
-        </p>
-        <button className="primary" disabled={busy} onClick={() => void sync()}>
-          {busy ? "Checking…" : "Check for new sign-ups"}
-        </button>
-      </Section>
-      {tools}
+      <PageBar title="Share" view="share" />
+      <div className="split share">
+        {url === null ? (
+          <section className="panel blank">
+            <p>Your link appears here once your website is published.</p>
+            <button className="primary" onClick={() => goTo("landing")}>
+              Go to Website
+            </button>
+          </section>
+        ) : (
+          <section className="panel link-panel">
+            <span className="quiet">Your link</span>
+            <p className="link-big">{url.replace(/^https?:\/\//, "")}</p>
+            <button className="primary" onClick={() => void copy(url, "Link")}>
+              <Copy size={16} strokeWidth={1.6} aria-hidden="true" />
+              Copy link
+            </button>
+            <div className="link-msg">
+              <p>{message}</p>
+              <button onClick={() => void copy(message, "Message")}>Copy message</button>
+            </div>
+            <div className="link-count">
+              <span className="score-m">{count}</span>
+              <span>signed up</span>
+              <button disabled={busy} onClick={() => void sync()}>
+                {busy ? "Checking…" : "Check for sign-ups"}
+              </button>
+            </div>
+          </section>
+        )}
+        {extras}
+      </div>
     </>
   );
 }

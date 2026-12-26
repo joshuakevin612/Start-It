@@ -3,8 +3,11 @@ import { create } from "zustand";
 // A tiny way for any page to switch the main view (App.tsx listens).
 export const GOTO_EVENT = "startit:goto";
 
-export function goTo(view: string) {
-  window.dispatchEvent(new CustomEvent(GOTO_EVENT, { detail: view }));
+export type Goto = string | { view: string; instant: boolean };
+
+/** `instant` skips the page animation: used when the move comes from the keyboard. */
+export function goTo(view: string, instant = false) {
+  window.dispatchEvent(new CustomEvent<Goto>(GOTO_EVENT, { detail: instant ? { view, instant } : view }));
 }
 
 /** "I write code": shows the coding tools. Off unless the owner turns it on in Settings. */

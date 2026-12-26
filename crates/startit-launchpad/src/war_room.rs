@@ -142,7 +142,8 @@ fn persona_system(persona: &str) -> String {
     format!(
         "{focus} You are one of three independent members of a venture War Room inside StartIt. Judge ONLY from the founder brief. \
          Do not invent statistics, market sizes, competitors or facts; where the brief is silent, say so under blind_spots instead of assuming. \
-         score is an integer 0-100 for the venture's viability from your point of view. Each list has at most 6 short items. {} \
+         score is an integer 0-100 for the venture's viability from your point of view. Each list has at most 6 short items. \
+         Write for someone who has never run a business: short everyday words and no business jargon. {} \
          Reply with one JSON object and nothing else: {PERSONA_SHAPE}",
         llm::DATA_NOTICE
     )
@@ -151,7 +152,8 @@ fn persona_system(persona: &str) -> String {
 fn synthesis_system() -> String {
     format!(
         "You chair a venture War Room inside StartIt. Three members (Skeptic, Champion, Operator) have each reviewed a founder brief. \
-         Synthesize their reports into one balanced assessment. Use only what the reports and the brief say; do not add outside facts or numbers. {} \
+         Synthesize their reports into one balanced assessment. Use only what the reports and the brief say; do not add outside facts or numbers. \
+         Write for someone who has never run a business: short everyday words, no business jargon, and never name the members. {} \
          Reply with one JSON object and nothing else: {{\"summary\":\"\",\"critical_blind_spots\":[\"\"],\"top_risks\":[\"\"],\"pivot_recommendations\":[\"\"],\"next_actions\":[\"\"]}}",
         llm::DATA_NOTICE
     )
@@ -182,7 +184,7 @@ pub async fn run(
         let user = user.clone();
         async move {
             let (report, model) =
-                llm::json_call(db, cancel, &persona_system(persona), &user, 2048, |v| parse_persona(&v)).await?;
+                llm::json_call(db, cancel, "Review your idea", &persona_system(persona), &user, 2048, |v| parse_persona(&v)).await?;
             progress(Progress::Persona { persona: persona.into(), score: report.score, model: model.clone() });
             Ok::<_, Error>((report, model))
         }
@@ -198,7 +200,7 @@ pub async fn run(
         fence("reports", &serde_json::to_string_pretty(&reports).unwrap_or_default())
     );
     let (synthesis, m4) =
-        llm::json_call(db, cancel, &synthesis_system(), &synth_user, 2048, |v| parse_synthesis(&v)).await?;
+        llm::json_call(db, cancel, "Sum up the three reviews", &synthesis_system(), &synth_user, 2048, |v| parse_synthesis(&v)).await?;
 
     let score = liftoff(skeptic.score, champion.score, operator.score);
     let models = Models { skeptic: m1, champion: m2, operator: m3, synthesis: m4 };

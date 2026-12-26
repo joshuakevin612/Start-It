@@ -3,27 +3,27 @@ import type { BriefField, StaleItem, Tokens } from "../../ipc/launchpad";
 
 export const FIELD_LABELS: Record<string, string> = {
   name: "Name",
-  one_liner: "One-liner",
+  one_liner: "In one line",
   problem: "Problem",
-  target_customer: "Target customer",
+  target_customer: "Who it is for",
   market: "Market",
   solution: "Solution",
-  differentiation: "Differentiation",
-  revenue_model: "Revenue model",
+  differentiation: "What is different",
+  revenue_model: "How it earns",
   pricing: "Pricing",
   competitors: "Competitors",
-  feasibility: "Feasibility",
+  feasibility: "Can it be built",
   risks: "Risks",
   goals: "Goals",
-  open_questions: "Open questions",
+  open_questions: "Still to find out",
 };
 
 export const TOPIC_LABELS: Record<string, string> = {
   customers: "Customers",
   market: "Market",
-  revenue: "Revenue",
-  differentiation: "Differentiation",
-  feasibility: "Feasibility",
+  revenue: "Money",
+  differentiation: "What is different",
+  feasibility: "Can it be built",
 };
 
 export const fieldLabel = (field: string) => FIELD_LABELS[field] ?? field;
@@ -31,7 +31,7 @@ export const fieldLabel = (field: string) => FIELD_LABELS[field] ?? field;
 /** "built on brief v3; brief is now v5. Changed: pricing, target customer" */
 export function staleMessage(item: StaleItem, what: string): string {
   const changed = item.changed.map((f) => fieldLabel(f).toLowerCase()).join(", ");
-  return `You have changed your idea (${changed}) since this ${what} was made. It may be out of date: make a new one when you are ready.`;
+  return `You changed your idea (${changed}) since this ${what} was made.`;
 }
 
 /** One question per line, blank lines dropped. */
@@ -78,9 +78,9 @@ export const hasContent = (b: Record<BriefField, string>) => Object.values(b).so
 
 /** Persona labels in the order the War Room shows them. */
 export const PERSONAS = [
-  { key: "skeptic", label: "Skeptic", blurb: "Challenges demand, differentiation and viability" },
-  { key: "champion", label: "Champion", blurb: "Finds the opportunities and the best honest case" },
-  { key: "operator", label: "Operator", blurb: "Judges execution, resources, costs and feasibility" },
+  { key: "skeptic", label: "Critic", blurb: "Finds what could go wrong" },
+  { key: "champion", label: "Supporter", blurb: "Finds what could go right" },
+  { key: "operator", label: "Realist", blurb: "Works out what it takes to do it" },
 ] as const;
 
 export const liftoff = (a: number, b: number, c: number) => Math.round((a + b + c) / 3);
@@ -96,6 +96,9 @@ export const timeAgo = (ms: number, now = Date.now()): string => {
 export const STAGES = ["new", "contacted", "interested", "customer", "not_interested"] as const;
 const STAGE_LABELS: Record<(typeof STAGES)[number], string> = { new: "New", contacted: "Contacted", interested: "Interested", customer: "Customer", not_interested: "Not interested" };
 export const stageLabel = (stage: (typeof STAGES)[number]) => STAGE_LABELS[stage] ?? stage;
+/** "new to not interested", as the history stores it, in the names shown on screen. */
+export const stageMove = (text: string) =>
+  text.split(" to ").map((s) => STAGE_LABELS[s.replace(/ /g, "_") as (typeof STAGES)[number]] ?? s).join(" → ");
 export const REPLY_LABELS = { interested: "interested", question: "a question", not_interested: "not interested", none: "no reply" } as const;
 
 /** A date field's value (local day) to the start of that day in ms; empty means no date. */
@@ -107,3 +110,11 @@ export function dateValue(ms: number | null): string {
   const two = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
+
+/** The score in words. The same three bands everywhere. */
+export const verdict = (score: number) => (score >= 70 ? "Looks promising" : score >= 45 ? "Change this first" : "Think again");
+
+const draftKey = (ventureId: string) => `startit.idea-draft.${ventureId}`;
+/** What the owner typed before anything could be written up, so it is never typed twice. */
+export const saveIdeaDraft = (ventureId: string, text: string) => (text.trim() ? localStorage.setItem(draftKey(ventureId), text) : localStorage.removeItem(draftKey(ventureId)));
+export const ideaDraft = (ventureId: string) => localStorage.getItem(draftKey(ventureId)) ?? "";

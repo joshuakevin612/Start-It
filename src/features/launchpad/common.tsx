@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../ipc";
 import { launchpadApi, type StaleItem } from "../../ipc/launchpad";
 import { useStore } from "../../store";
-import KeysLink from "../KeysLink";
+import { goTo } from "../../nav";
 import { staleMessage } from "./lib";
 
 /** Runs one cancellable backend request at a time and reports errors (a user cancel is not an error). */
@@ -65,7 +65,10 @@ export function ProviderNotice() {
   if (has !== false) return null;
   return (
     <div className="lp-notice warn">
-      <KeysLink what="An AI key">No AI key is added yet, so the AI buttons will not work.</KeysLink>
+      <span>No AI account connected.</span>
+      <button className="link" onClick={() => goTo("keys")}>
+        Connect one
+      </button>
     </div>
   );
 }
@@ -84,8 +87,9 @@ export function Busy({ busy, cancel, label }: { busy: boolean; cancel: () => voi
   if (!busy) return null;
   return (
     <span className="lp-busy" role="status">
+      <i className="think" aria-hidden="true" />
       {label}
-      <button type="button" onClick={cancel}>
+      <button type="button" className="plain" onClick={cancel}>
         Stop
       </button>
     </span>
@@ -100,17 +104,5 @@ export function List({ items, empty }: { items: string[]; empty?: string }) {
         <li key={i}>{t}</li>
       ))}
     </ul>
-  );
-}
-
-export function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
-  return (
-    <section className="lp-section">
-      <div className="lp-section-head">
-        <h2>{title}</h2>
-        {aside}
-      </div>
-      {children}
-    </section>
   );
 }

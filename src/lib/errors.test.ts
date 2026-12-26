@@ -18,6 +18,12 @@ describe("plainError", () => {
     expect(e.message).toMatch(/did not work/);
     expect(e.details).toContain("panicked");
   });
+  it("uses the words on screen for the backend's own", () => {
+    expect(plainError("choose between 1 and 15 commits").message).toBe("Choose between 1 and 15 saved versions.");
+    expect(plainError("a team is already running; close its helpers first").details).toBeNull();
+    expect(plainError('"my brief.txt" already exists').message).toBe('"my brief.txt" already exists.');
+    expect(plainError("the venture has no brief").message).toBe("Describe your idea first, on the Idea page.");
+  });
   it("handles empty input", () => {
     expect(plainError("").details).toBeNull();
   });

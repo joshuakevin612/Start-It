@@ -257,7 +257,7 @@ mod tests {
     fn web_search_is_requested_only_from_providers_that_can_do_it() {
         let client = reqwest::Client::new();
         let body = |p: &Provider, web_search: bool| {
-            let req = ChatRequest { system: "s".into(), messages: vec![], max_tokens: 10, web_search };
+            let req = ChatRequest { purpose: "test", system: "s".into(), messages: vec![], max_tokens: 10, web_search };
             let built = request(&client, p, Some("k"), &req).build().unwrap();
             String::from_utf8(built.body().unwrap().as_bytes().unwrap().to_vec()).unwrap()
         };

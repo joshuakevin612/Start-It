@@ -1,14 +1,19 @@
 import { useState, type FormEvent } from "react";
-import HowTo from "../../components/HowTo";
-import Term from "../../components/Term";
 import { api, type AgentsState } from "../../ipc";
+import { helperName } from "../../lib/names";
+import { ago } from "../devops/lib";
 
 type Props = { workspaceId: string; state: AgentsState; act: (action: () => Promise<unknown>) => Promise<boolean> };
 
-/** Approval requests and the Relay. */
+const ANSWER: Record<string, string> = { approved: "You allowed it", rejected: "You did not allow it", used: "Allowed and done", consumed: "Allowed and done" };
+const WANTS: Record<string, string> = { deploy: "put your work online", push: "upload your saved versions", "git.push": "upload your saved versions" };
+
+/** What helpers ask you, and what they tell each other. */
 export default function Inbox({ workspaceId, state, act }: Props) {
   const [recipient, setRecipient] = useState("all");
   const [body, setBody] = useState("");
+  const waiting = state.approvals.filter((a) => a.status === "pending");
+  const answered = state.approvals.filter((a) => a.status !== "pending");
 
   const send = (e: FormEvent) => {
     e.preventDefault();
@@ -16,65 +21,66 @@ export default function Inbox({ workspaceId, state, act }: Props) {
   };
 
   return (
-    <div className="page">
-      <HowTo
-        id="agents-inbox"
-        what={
-          <>
-            Where your AI helpers ask permission before doing something risky, and where they leave notes for each other on the <Term k="relay">Relay</Term>.
-          </>
-        }
-        steps={[
-          "Read each request under “Waiting for your answer”: it says who is asking and what they want to do.",
-          "Click Approve to allow it, or Say no to refuse it. Nothing risky happens without your answer.",
-          "Use “Send a message” to give instructions to one helper or to all of them.",
-        ]}
-      />
-      <h2>Requests that need your answer</h2>
-      {state.approvals.length === 0 && <p className="hint">Nothing is waiting. When a helper wants to do something risky, such as uploading your work, it shows up here.</p>}
-      {state.approvals.map((a) => (
-        <div key={a.id} className="approval">
-          <div>
-            <strong>{a.requester}</strong> wants to do this: <code>{a.action}</code>
-            <div className="hint">{a.detail}</div>
-          </div>
-          {a.status === "pending" ? (
-            <span className="actions">
+    <div className="split inbox">
+      <section className="panel">
+        <h2>Needs your answer</h2>
+        {waiting.length === 0 && <p className="hint">Nothing is waiting for you.</p>}
+        {waiting.map((a) => (
+          <article key={a.id} className="approval">
+            <p>
+              <b>{helperName(a.requester)}</b> wants to {WANTS[a.action] ?? a.action}
+            </p>
+            {a.detail && <p className="hint">“{a.detail}”</p>}
+            <div className="actions">
               <button className="primary" onClick={() => void act(() => api.decide(a.id, true))}>
-                Approve
+                Allow
               </button>
-              <button onClick={() => void act(() => api.decide(a.id, false))}>Say no</button>
-            </span>
-          ) : (
-            <span className={a.status === "rejected" ? "hint" : "ok"}>{a.status === "rejected" ? "You said no" : a.status === "approved" ? "You approved" : a.status}</span>
-          )}
+              <button onClick={() => void act(() => api.decide(a.id, false))}>Don’t allow</button>
+            </div>
+          </article>
+        ))}
+        {answered.length > 0 && (
+          <>
+            <h3>Answered</h3>
+            <ul className="rows">
+              {answered.map((a) => (
+                <li key={a.id}>
+                  <span>
+                    {helperName(a.requester)}: {WANTS[a.action] ?? a.action}
+                  </span>
+                  <span className="quiet">{ANSWER[a.status] ?? a.status}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+      <section className="panel messages">
+        <h2>Messages</h2>
+        <div className="message-list">
+          {state.messages.length === 0 && <p className="hint">No messages yet.</p>}
+          {state.messages.map((m) => (
+            <article key={m.id}>
+              <small>
+                <b>{helperName(m.sender)}</b> to {helperName(m.recipient).replace(/^(You|Everyone)$/, (w) => w.toLowerCase())} · {ago(m.at)}
+              </small>
+              <p>{m.body}</p>
+            </article>
+          ))}
         </div>
-      ))}
-
-      <h2>Messages between helpers (Relay)</h2>
-      {state.messages.length === 0 && <p className="hint">No messages yet. Helpers in a Squad write here as they work; you can write too.</p>}
-      {state.messages.map((m) => (
-        <p key={m.id} className="relay-line">
-          <span className="hint">{new Date(m.at).toLocaleTimeString()}</span> <strong>{m.sender}</strong> → {m.recipient}:{" "}
-          {m.body}
-        </p>
-      ))}
-      <form className="agent-form" onSubmit={send}>
-        <label>
-          Send to
-          <select value={recipient} onChange={(e) => setRecipient(e.target.value)}>
+        <form className="message-form" onSubmit={send}>
+          <select aria-label="Send to" value={recipient} onChange={(e) => setRecipient(e.target.value)}>
             <option value="all">Everyone</option>
             {state.bays.map((b) => (
-              <option key={b.id}>{b.name}</option>
+              <option key={b.id} value={b.name}>
+                {helperName(b.name)}
+              </option>
             ))}
           </select>
-        </label>
-        <label className="wide">
-          Your message
-          <input value={body} onChange={(e) => setBody(e.target.value)} />
-        </label>
-        <button disabled={!body.trim()}>Send message</button>
-      </form>
+          <input aria-label="Your message" placeholder="Write a message" value={body} onChange={(e) => setBody(e.target.value)} />
+          <button disabled={!body.trim()}>Send</button>
+        </form>
+      </section>
     </div>
   );
 }

@@ -21,6 +21,8 @@ export type Step = {
   id: StepId;
   view: string;
   title: string;
+  /** The one-word name in the menu. */
+  short: string;
   /** Why this step matters. */
   why: string;
   /** What to do on the page. */
@@ -34,6 +36,7 @@ export const STEPS: Step[] = [
     id: "idea",
     view: "venture",
     title: "Describe your idea",
+    short: "Idea",
     why: "Everything else is built from this, so a clear idea gets you better advice and a better web page.",
     todo: "Tell StartIt about your idea in your own words, then answer its questions one at a time.",
     doneWhen: "your idea is written up",
@@ -41,7 +44,8 @@ export const STEPS: Step[] = [
   {
     id: "test",
     view: "warroom",
-    title: "Test your idea",
+    title: "Review your idea",
+    short: "Review",
     why: "It is far cheaper to find the weak spots now than after you have spent months building.",
     todo: "Ask three AI reviewers to challenge your idea and read what worries them.",
     doneWhen: "you have a review with a score",
@@ -49,7 +53,8 @@ export const STEPS: Step[] = [
   {
     id: "page",
     view: "landing",
-    title: "Put your page online",
+    title: "Put your website online",
+    short: "Website",
     why: "A real page that strangers can visit shows whether people care, which opinions from friends cannot.",
     todo: "Let StartIt write a one-page website, change anything you like, then publish it.",
     doneWhen: "your page has a web address",
@@ -57,7 +62,8 @@ export const STEPS: Step[] = [
   {
     id: "share",
     view: "share",
-    title: "Share your page",
+    title: "Share your website",
+    short: "Share",
     why: "Nobody will find the page by accident. The people who leave their email are your proof of interest.",
     todo: "Send your link to people who have the problem you want to solve.",
     doneWhen: "at least one person has left their email",
@@ -66,6 +72,7 @@ export const STEPS: Step[] = [
     id: "talk",
     view: "leads",
     title: "Talk to people",
+    short: "People",
     why: "A short conversation tells you what they would pay for. This is how you decide what to do with the idea.",
     todo: "Write to the people who signed up and note what they say.",
     doneWhen: "you have been in touch with someone",

@@ -45,10 +45,9 @@ export default function Assistant() {
       await api.chatSend(workspaceId, id, text, context, (e) => {
         if (e.type === "delta") update((p) => ({ reply: p.reply + e.text }));
         else if (e.type === "start") update(() => ({ model: e.model }));
-        else if (e.type === "fallback") update((p) => ({ notes: [...p.notes, `${e.from} did not answer (${e.reason})`] }));
+        else if (e.type === "fallback") update((p) => ({ notes: [...p.notes, `${e.from} did not answer`] }));
         else {
-          const tokens = e.input_tokens != null ? `AI usage: ${e.input_tokens} in, ${e.output_tokens ?? "?"} out (small pieces of words)` : "";
-          setFootnote([tokens, e.truncated ? "the reply was cut off because it got too long. Ask it to continue." : ""].filter(Boolean).join(" · "));
+          setFootnote(e.truncated ? "The answer got too long and was cut off. Ask it to continue." : "");
         }
       });
       if (useStore.getState().workspace?.id === workspaceId) setMessages(await api.chatHistory(workspaceId));
@@ -87,24 +86,26 @@ export default function Assistant() {
     <>
       <header className="panel-header">
         <span>Assistant</span>
-        <button disabled={!messages.length || !!pending} onClick={() => void clear()}>
-          Delete conversation
-        </button>
-      </header>
-      <div className="panel-body chat">
+        {messages.length > 0 && (
+          <button disabled={!!pending} onClick={() => void clear()}>
+            Delete conversation
+          </button>
+        )}
         <HowTo
           id="assistant"
           what="An AI you can ask about your project's files. It reads the file you have open, and it can suggest changes, but it never changes a file without your OK."
           steps={[
             "Open a file, then type a question below (for example “What does this file do?”).",
             "Press Enter to send. Shift+Enter starts a new line.",
-            "If it suggests code, click “Show this as a change” to see what would change, then apply it or not.",
+            "If it suggests a change, press “Show this as a change” to see it first. Then use it or not.",
           ]}
         />
+      </header>
+      <div className="panel-body chat">
         {hasProvider === false && <NeedKey what="The Assistant" />}
         {!workspace && <NeedFolder what="The Assistant works on your project's files." />}
         {!messages.length && !shown && workspace && hasProvider !== false && (
-          <p className="hint">No questions yet. Type one below.</p>
+          <p className="hint">Ask anything about your files.</p>
         )}
         {messages.map((m, i) => (
           <div key={i} className={`message ${m.role}`}>
@@ -122,7 +123,7 @@ export default function Assistant() {
               <small>{shown.model ? "Assistant" : "Waiting for the AI…"}</small>
               {shown.notes.map((n) => (
                 <p className="warn" key={n}>
-                  {n}; trying your next AI account.
+                  {n}. Trying your next AI account.
                 </p>
               ))}
               {body(shown.reply, null)}
@@ -136,7 +137,7 @@ export default function Assistant() {
         {file && (
           <label className="check">
             <input type="checkbox" checked={includeFile} onChange={(e) => setIncludeFile(e.target.checked)} />
-            Send {baseName(file.path)} with the message
+            Let it read {baseName(file.path)}
           </label>
         )}
         <textarea

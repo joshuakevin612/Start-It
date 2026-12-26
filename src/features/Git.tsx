@@ -1,24 +1,22 @@
+import { RotateCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import HowTo from "../components/HowTo";
 import { NeedFolder } from "../components/EmptyState";
-import Term from "../components/Term";
 import { plainError } from "../lib/errors";
 import { api, type Change, type Commit } from "../ipc";
 import { useStore } from "../store";
+import { plainSubject } from "./devops/lib";
+
+const CHANGE: Record<string, string> = { M: "Changed", A: "New", "?": "New", D: "Deleted", R: "Renamed", C: "Copied", U: "Clashes" };
 
 const help = (
   <HowTo
     id="git"
-    what={
-      <>
-        Keeps <Term k="git">saved versions</Term> of your project, like checkpoints in a game. You can always see what changed and when.
-      </>
-    }
+    what="Saves your project at a moment you choose, like a checkpoint in a game. You can always see what changed and when."
     steps={[
-      <>Edit your files as usual. Changed files appear under “Changed files”.</>,
-      <>Click the + next to a file to mark it <Term k="staged">ready to save</Term>. Click a file name to see exactly what changed.</>,
-      <>Type a short note about what you did (for example “Added the sign-up form”).</>,
-      <>Click “Save a version”. A <Term k="commit">version</Term> is added to the History list.</>,
+      "Files you changed show up under “Changed files”. Click a name to see what is different.",
+      "Press + next to every file you want to save.",
+      "Write a short note about what you did, then press Save.",
     ]}
   />
 );
@@ -50,7 +48,7 @@ export default function Git() {
   if (!workspace || !git?.is_repo)
     return (
       <>
-        <header className="panel-header">Saved versions (Git)</header>
+        <header className="panel-header">Saved versions</header>
         <div className="panel-body">
           {help}
           {!workspace ? (
@@ -60,11 +58,11 @@ export default function Git() {
               <p>
                 {gitError
                   ? `${plainError(gitError).message}`
-                  : "This folder is not keeping saved versions yet. Start it now: nothing in your files changes, StartIt just begins keeping track."}
+                  : "This folder does not keep saved versions yet. Starting changes nothing in your files."}
               </p>
               {git && (
                 <button className="primary" disabled={busy} onClick={() => void run(() => api.gitInit(workspace.id))}>
-                  Start saving versions of this folder
+                  Start saving versions
                 </button>
               )}
             </div>
@@ -79,14 +77,14 @@ export default function Git() {
   const list = (title: string, empty: string, changes: Change[], isStaged: boolean) => (
     <>
       <h4>
-        {title} ({changes.length})
+        {title} {changes.length > 0 && changes.length}
       </h4>
       {changes.length === 0 && <p className="hint pad">{empty}</p>}
       {changes.map((c) => (
-        <div className="row" key={c.path}>
+        <div className="row in-list" key={c.path}>
           <button className="row-main" title={`${c.path}. Click to see what changed.`} onClick={() => void openDiff(c.path, isStaged)}>
-            <span className="status">{isStaged ? c.index : c.worktree === "?" ? "U" : c.worktree}</span>
             {c.path}
+            <span className="status">{CHANGE[isStaged ? c.index : c.worktree] ?? "Changed"}</span>
           </button>
           <button
             className="row-action always"
@@ -105,37 +103,39 @@ export default function Git() {
   return (
     <>
       <header className="panel-header">
-        <span>Saved versions · branch {git.branch}</span>
-        <button onClick={() => void refresh()} title="Check again for changes" aria-label="Check again for changes">
-          ↻
-        </button>
+        <span>Saved versions</span>
+        <span className="actions">
+          <button className="icon" onClick={() => void refresh()} title="Check again for changes" aria-label="Check again for changes">
+            <RotateCw size={15} strokeWidth={1.6} />
+          </button>
+        </span>
+        {help}
       </header>
       <div className="panel-form">
         <textarea rows={3} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="A short note about what you changed" />
         <button
           className="primary"
           disabled={busy || !message.trim() || staged.length === 0}
-          title={staged.length === 0 ? "First click + next to the files you want to include" : ""}
+          title={staged.length === 0 ? "First press + next to the files you want to include" : ""}
           onClick={() =>
             void run(async () => {
-              const hash = await api.gitCommit(workspace.id, message);
+              await api.gitCommit(workspace.id, message);
               setMessage("");
-              say(`Saved a new version (${hash})`);
+              say("Version saved");
             })
           }
         >
-          Save a version with {staged.length} file{staged.length === 1 ? "" : "s"}
+          {staged.length === 0 ? "Save a version" : `Save a version with ${staged.length} file${staged.length === 1 ? "" : "s"}`}
         </button>
       </div>
       <div className="panel-body">
-        {help}
-        {list("Ready to save", "Nothing yet. Click + next to a changed file.", staged, true)}
-        {list("Changed files", "No files have changed since the last saved version.", unstaged, false)}
-        <h4>History of saved versions</h4>
-        {log.length === 0 && <p className="hint pad">No version has been saved yet.</p>}
+        {list("Going into the next version", "Press + next to a changed file.", staged, true)}
+        {list("Changed files", "Nothing changed since the last saved version.", unstaged, false)}
+        <h4>Earlier versions</h4>
+        {log.length === 0 && <p className="hint pad">None yet.</p>}
         {log.map((c) => (
-          <div className="commit" key={c.hash} title={`${c.author}, ${new Date(c.at * 1000).toLocaleString()}`}>
-            {c.subject}
+          <div className="commit" key={c.hash} title={`Saved ${new Date(c.at * 1000).toLocaleString()}`}>
+            {plainSubject(c.subject)}
           </div>
         ))}
       </div>

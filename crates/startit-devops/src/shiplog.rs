@@ -81,7 +81,7 @@ pub fn get(db: &Db, workspace_id: &str, id: i64) -> Result<Post> {
 pub fn classify(subject: &str, parents: usize) -> (bool, String) {
     let s = subject.trim().to_lowercase();
     if parents > 1 {
-        return (false, "a merge commit".into());
+        return (false, "Joins two versions".into());
     }
     let noisy = [
         "chore", "ci", "wip", "typo", "format", "fmt", "style", "bump", "lint", "docs", "test", "tests", "revert", "merge", "build",
@@ -97,17 +97,17 @@ pub fn classify(subject: &str, parents: usize) -> (bool, String) {
             || word == "typo"
             || word == "merge")
     {
-        return (false, format!("looks like routine maintenance (\"{word}\")"));
+        return (false, "Small upkeep".into());
     }
     if s.contains("fix typo") || s.contains("formatting") || s.starts_with("update dependencies") || s.starts_with("initial commit") {
-        return (false, "looks like routine maintenance".into());
+        return (false, "Small upkeep".into());
     }
     let kind = if s.starts_with("feat") || s.starts_with("add") {
-        "adds a feature"
+        "Something new"
     } else if s.starts_with("fix") {
-        "fixes a problem"
+        "A fix"
     } else {
-        "a regular change"
+        "A change"
     };
     (true, kind.into())
 }
@@ -181,6 +181,7 @@ pub async fn generate(db: &Db, workspace_id: &str, root: &Path, hashes: &[String
     }
     let data = gather(root, hashes)?;
     let req = ChatRequest {
+        purpose: "Write a post about your work",
         system: SYSTEM.into(),
         messages: vec![Message { role: "user".into(), content: format!("Write the post for these commits.\n<commits>\n{data}</commits>") }],
         max_tokens: 1024,
@@ -377,8 +378,8 @@ mod tests {
         for fine in ["feat: add export", "Add dark mode", "fix: crash on save", "Improve search speed", "checkout flow"] {
             assert!(classify(fine, 1).0, "{fine}");
         }
-        assert_eq!(classify("feat: x", 2), (false, "a merge commit".into()));
-        assert!(classify("fix: y", 1).1.contains("fixes"));
+        assert_eq!(classify("feat: x", 2), (false, "Joins two versions".into()));
+        assert!(classify("fix: y", 1).1.contains("fix"));
     }
 
     #[test]
@@ -388,7 +389,7 @@ mod tests {
         let list = candidates(&db, "w", dir.path(), 50).unwrap();
         assert_eq!(list.len(), 3);
         assert_eq!((list[0].relevant, list[1].relevant, list[2].relevant), (true, false, true));
-        assert!(list[1].reason.contains("chore"));
+        assert!(list[1].reason.contains("upkeep"));
         db.conn()
             .execute(
                 "INSERT INTO shiplog_posts(workspace_id,created_at,commits,channel,body,status) VALUES('w',1,?1,'linkedin','b','draft')",

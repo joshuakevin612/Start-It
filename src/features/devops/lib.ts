@@ -41,7 +41,9 @@ export function heatmap(days: Day[], end: string): Heatmap {
       column.push({ day, count, level });
       if (new Date(t).getUTCDate() === 1 || t === first) {
         const label = MONTHS[new Date(t).getUTCMonth()];
-        if (months[months.length - 1]?.col !== week) months.push({ label, col: week });
+        // A first month of one or two weeks has no room for its name; the next month takes the place.
+        if (months.length && week - months[months.length - 1].col < 3) months.pop();
+        months.push({ label, col: week });
       }
     }
     weeks.push(column);
@@ -60,17 +62,19 @@ export function formatDuration(ms: number): string {
   return `${Math.round(h / 24)} days`;
 }
 
+const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+
 export function ago(at: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - at) / 1000));
   if (s < 60) return "just now";
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86_400) return `${Math.floor(s / 3600)} h ago`;
-  return `${Math.floor(s / 86_400)} d ago`;
+  if (s < 86_400) return plural(Math.floor(s / 3600), "hour");
+  return plural(Math.floor(s / 86_400), "day");
 }
 
 export const when = (ms: number) => new Date(ms).toLocaleString();
 
-export const PRIORITY: Record<number, string> = { 1: "High", 2: "Normal", 3: "Low" };
+export const PRIORITY: Record<number, string> = { 1: "Important", 2: "Normal", 3: "Can wait" };
 
 export const percent = (n: number, whole: number) => (whole === 0 ? 0 : Math.round((n / whole) * 100));
 
@@ -93,4 +97,10 @@ export function lastDays(days: Day[], n: number, end: string): Day[] {
     const day = format(last - (n - 1 - i) * DAY_MS);
     return { day, count: counts.get(day) ?? 0 };
   });
+}
+
+/** "feat(ui): add dark mode" → "Add dark mode". The short codes in front mean nothing to most people. */
+export function plainSubject(subject: string): string {
+  const text = subject.replace(/^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\([^)]*\))?!?:\s*/i, "").trim() || subject;
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

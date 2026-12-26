@@ -1,3 +1,4 @@
+import PageBar from "./journey/PageBar";
 import { useCodeMode } from "../nav";
 import More from "../components/More";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -8,7 +9,6 @@ import { launchpadApi, type Venture } from "../ipc/launchpad";
 import HowTo from "../components/HowTo";
 import Term from "../components/Term";
 import { useStore } from "../store";
-import "./keys.css";
 
 const DAY = 24 * 60 * 60 * 1000;
 const when = (ms: number) => new Date(ms).toLocaleString();
@@ -85,9 +85,9 @@ const open = (url: string, fail: (e: unknown) => void) => void keysApi.openHelp(
 
 function Status({ connected, checkedAt, noKey }: { connected: boolean; checkedAt: number | null; noKey?: boolean }) {
   if (!connected) return <span className="keys-status warn">Not added yet</span>;
-  if (noKey) return <span className="keys-status ok">Ready ✓ — no key needed</span>;
+  if (noKey) return <span className="keys-status ok">Ready ✓</span>;
   return (
-    <span className="keys-status ok">Connected ✓{checkedAt ? ` — checked ${when(checkedAt)}` : " — not checked yet"}</span>
+    <span className="keys-status ok" title={checkedAt ? `Checked ${when(checkedAt)}` : ""}>Connected ✓</span>
   );
 }
 
@@ -156,7 +156,7 @@ function Backup({
   }
   return (
     <details className="keys-backup">
-      <summary>Add a backup key (optional){has ? " — saved ✓" : ""}</summary>
+      <summary>Add a backup key (optional){has ? ", saved ✓" : ""}</summary>
       <p className="hint">{explain}</p>
       <form className="keys-row" onSubmit={(e) => void save(e)}>
         <input
@@ -223,9 +223,9 @@ function ProviderCard({
       (list) => {
         if (!live) return;
         setModels(list);
-        setModelsNote(list.length ? "" : "Your account listed no models; type a model name instead.");
+        setModelsNote(list.length ? "" : "Your account did not list any. Type the name instead.");
       },
-      (err) => live && setModelsNote(`The model list could not be loaded, so type a model name. (${String(err)})`),
+      () => live && setModelsNote(`The list could not be loaded, so type the name.`),
     );
     return () => {
       live = false;
@@ -285,11 +285,11 @@ function ProviderCard({
           <input required value={form.label} onChange={(e) => set({ label: e.target.value })} />
         </label>
         <label>
-          Model
+          Which AI
           {models && models.length > 0 ? (
             <select value={form.model} onChange={(e) => set({ model: e.target.value })}>
               {!models.includes(form.model) && (
-                <option value={form.model}>{form.model} (not offered to your account — pick another)</option>
+                <option value={form.model}>{form.model} (not offered to your account, pick another)</option>
               )}
               {models.map((m) => (
                 <option key={m} value={m}>
@@ -302,8 +302,8 @@ function ProviderCard({
           )}
           <small className="hint">
             {models && models.length > 0
-              ? "These are the models your account can use. If one is busy or slow, pick another and press Save."
-              : `The exact name of the AI model to use. ${info.modelHint}`}{" "}
+              ? "These are the AIs your account can use. If one is busy or slow, pick another and press Save."
+              : `The exact name of the AI to use. ${info.modelHint}`}{" "}
             {modelsNote}
           </small>
         </label>
@@ -318,11 +318,11 @@ function ProviderCard({
             <input type="number" min={1} value={form.priority} onChange={(e) => set({ priority: Number(e.target.value) })} />
           </label>
           <label>
-            Price for input, in US dollars per million tokens (a token is a small piece of a word). Optional, only used to estimate cost
+            Price for reading, in US dollars per million word pieces (“input tokens”). Optional, used to estimate your cost
             <input type="number" min={0} step="any" value={form.input_price ?? ""} onChange={(e) => set({ input_price: price(e.target.value) })} />
           </label>
           <label>
-            Price for output, in US dollars per million tokens. Optional
+            Price for writing, in US dollars per million word pieces (“output tokens”). Optional
             <input type="number" min={0} step="any" value={form.output_price ?? ""} onChange={(e) => set({ output_price: price(e.target.value) })} />
           </label>
           {form.id && <p className="hint">Changing the address removes the saved key for safety. Paste it again when you save.</p>}
@@ -372,13 +372,9 @@ function Models() {
   useEffect(load, [load]);
   return (
     <>
-      <h2>AI models</h2>
-      <p className="hint">
-        StartIt’s AI features need an account with an AI company. Add at least one. If you add several, StartIt uses them in
-        order and moves on to the next if one fails.
-      </p>
+      <h2>AI</h2>
       {providers.length === 0 && !adding && (
-        <p className="hint">No AI key is added yet. Pick a company below to start: Anthropic or OpenAI are the usual choices.</p>
+        <p className="hint">Pick one company to start. The card shows you where to get the key.</p>
       )}
       {providers.map((p) => (
         <ProviderCard key={`${p.id}-${p.has_key}-${p.has_backup}-${p.checked_at}`} initial={p} view={p} onDone={load} />
@@ -387,7 +383,7 @@ function Models() {
         <ProviderCard key={adding} initial={blank(adding, providers.length + 1)} onDone={load} onCancel={() => setAdding(null)} />
       ) : (
         <div className="keys-row" role="group" aria-label="Add an AI account">
-          <span>Add an AI account:</span>
+          <span>{providers.length ? "Add another" : "Add an AI account"}</span>
           {(Object.keys(KINDS) as Kind[]).map((k) => (
             <button key={k} onClick={() => setAdding(k)}>
               {KINDS[k].name}
@@ -439,7 +435,7 @@ function VercelCard({ status, reload }: { status: ServiceKey; reload: () => void
   return (
     <Card
       title="Vercel"
-      purpose="Puts your website on the internet, and lets StartIt show your deployments and build logs."
+      purpose="Puts your website on the internet."
       status={<Status connected={status.connected} checkedAt={status.checked_at} />}
     >
       <Steps steps={VERCEL_STEPS} />
@@ -491,7 +487,7 @@ function VercelCard({ status, reload }: { status: ServiceKey; reload: () => void
           has={status.has_backup}
           label="Vercel"
           onChange={reload}
-          explain="A second token for the same Vercel account. If Vercel refuses the main token, StartIt tries this one once. This is safe: a refused request did nothing, so nothing is deployed twice."
+          explain="A second token for the same Vercel account. If Vercel refuses the main token, StartIt tries this one once. Nothing is ever published twice."
         />
       )}
     </Card>
@@ -537,7 +533,7 @@ function BlobCard() {
       setVentures((list) => [...list, v]);
       setId(v.id);
       setNewName("");
-      say(`Venture "${v.name}" created. Its lead storage is set up when you publish its landing page.`);
+      say(`“${v.name}” created. Its sign-up storage is set up when you publish its website.`);
     } catch (err) {
       fail(err);
     }
@@ -562,14 +558,14 @@ function BlobCard() {
     }
   }
   async function remove() {
-    if ((await ask("Remove the saved Blob token and its backup? Collecting leads stops until you add it again.", { confirmLabel: "Remove" })) === null) return;
+    if ((await ask("Remove this storage key and its backup? StartIt cannot bring in sign-ups until you add it again.", { confirmLabel: "Remove" })) === null) return;
     await keysApi.blobDelete(id).then(reload, fail);
   }
 
   return (
     <Card
-      title="Vercel Blob (collecting leads)"
-      purpose="Keeps the emails that visitors leave on your landing page, so StartIt can import them into your Leads list."
+      title="Sign-up storage"
+      purpose="Keeps the emails visitors leave on your website until StartIt brings them into People."
       status={
         status?.connected ? (
           <span className="keys-status ok">Set up ✓</span>
@@ -582,7 +578,7 @@ function BlobCard() {
         <form className="keys-form" onSubmit={(e) => void createVenture(e)}>
           <p className="hint">
             Each business idea keeps its own sign-ups, so first give your idea a name. You can change it
-            later on the Venture page.
+            later in the menu at the top left.
           </p>
           <label>
             Name of your business idea
@@ -597,8 +593,8 @@ function BlobCard() {
       ) : (
         <>
           <label>
-            Venture
-            <select aria-label="Venture for lead storage" value={id} onChange={(e) => setId(e.target.value)}>
+            Idea
+            <select aria-label="Idea for sign-up storage" value={id} onChange={(e) => setId(e.target.value)}>
               {ventures.map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.name}
@@ -607,23 +603,21 @@ function BlobCard() {
             </select>
           </label>
           <p>
-            <strong>Nothing to do here.</strong> StartIt creates this for you the first time you publish your landing page. It makes a
-            private storage space in your Vercel account (using the Vercel token you already added above) where the emails visitors
-            leave are kept until you import them on the Leads page.
+            Nothing to do here. StartIt makes this private place in your Vercel account the first time you publish your website.
           </p>
           <p>
             {status?.auto_store ? (
-              <span className="keys-status ok">Set up ✓ — StartIt created the private space “{status.auto_store}”</span>
+              <span className="keys-status ok">Set up ✓</span>
             ) : status?.connected ? (
-              <span className="keys-status ok">Set up ✓ — using the Blob token you added</span>
+              <span className="keys-status ok">Set up ✓ with the storage you added</span>
             ) : (
-              <span className="keys-status warn">Not set up yet — it happens when you publish your landing page</span>
+              <span className="keys-status warn">Not set up yet</span>
             )}
           </p>
           <details className="keys-advanced">
-            <summary>I already have a Blob token (advanced){status?.connected && !status.auto_store ? " — saved ✓" : ""}</summary>
+            <summary>Use storage I made myself (advanced){status?.connected && !status.auto_store ? ", saved ✓" : ""}</summary>
             <p className="hint">
-              Only use this if you already made a private Blob store yourself. When a token is saved here, StartIt uses it instead of
+              Only for people who already made a private Blob store on Vercel. StartIt then uses it instead of
               creating its own storage space.
             </p>
             <Steps steps={BLOB_STEPS} />
@@ -660,9 +654,9 @@ function BlobCard() {
                 service="blob"
                 id={id}
                 has={status.has_backup}
-                label={`Blob for ${current.name}`}
+                label={`sign-ups for ${current.name}`}
                 onChange={reload}
-                explain="A backup token comes from a different Blob store, so it cannot stand in for the main one. StartIt uses it only to also collect leads from that second store, when you import leads."
+                explain="This key belongs to a second storage space. StartIt also brings in the sign-ups kept there."
               />
             )}
           </details>
@@ -711,7 +705,7 @@ function LinkedInCard({ status, reload }: { status: ServiceKey; reload: () => vo
   return (
     <Card
       title="LinkedIn"
-      purpose="Lets StartIt publish the posts you approve in Shiplog to your LinkedIn profile."
+      purpose="Puts your posts on LinkedIn when you press Post."
       status={<Status connected={status.connected} checkedAt={status.checked_at} />}
     >
       <Steps steps={LINKEDIN_STEPS} />
@@ -727,7 +721,7 @@ function LinkedInCard({ status, reload }: { status: ServiceKey; reload: () => vo
         </button>
       </div>
       {status.connected && expires && (
-        <p className="hint">Estimate: this token will probably stop working around {expires} (about 60 days after it was added).</p>
+        <p className="hint">This key will probably stop working around {expires}. LinkedIn ends them after about 60 days.</p>
       )}
       <form className="keys-form" onSubmit={(e) => void connect(e)}>
         <label>
@@ -805,7 +799,7 @@ function GmailCard() {
     <Card
       title="Gmail"
       purpose="Lets you send an email to someone in your list without leaving StartIt. Nothing is sent until you press Send and confirm."
-      status={saved ? <span className="keys-status ok">Connected ✓ — {saved}</span> : <span className="keys-status warn">Not added yet</span>}
+      status={saved ? <span className="keys-status ok">Connected ✓ {saved}</span> : <span className="keys-status warn">Not added yet</span>}
     >
       <Steps steps={GMAIL_STEPS} />
       <div className="keys-row">
@@ -844,8 +838,8 @@ export default function Keys() {
   const reload = useCallback(() => void keysApi.status().then(setStatus, fail), [fail]);
   useEffect(reload, [reload]);
   return (
-    <div className="page keys">
-      <h2>Keys</h2>
+    <div className="page">
+      <PageBar title="Keys">
       <HowTo
         id="keys"
         what={
@@ -854,17 +848,18 @@ export default function Keys() {
           </>
         }
         steps={[
-          "Start with “AI models” below. Pick one company (Anthropic or OpenAI are the usual choices) and click its name next to “Add an AI account”.",
+          "Start with “AI”. Pick one company (Anthropic or OpenAI are the usual choices) and click its name next to “Add an AI account”.",
           "Open “How to get this key, step by step” on the card, click the button that opens the company's website, and follow the steps there.",
           "Copy the key, come back, paste it in the box and click Save. StartIt checks that it works.",
-          "Later, when you want to put a page on the internet, do the same for Vercel and the Blob store further down. LinkedIn is only for posting.",
+          "Later, when you want to put a page on the internet, do the same for Vercel. Gmail is only for sending email from here.",
         ]}
       />
-      <p className="hint">Kept safely on this computer. StartIt never shows a saved key again.</p>
+      </PageBar>
+      <div className="panel keys">
       <Models />
-      <h2>Putting your page online</h2>
+      <h2>Publishing</h2>
       {status && <VercelCard status={status.vercel} reload={reload} />}
-      <h2>Sending email</h2>
+      <h2>Email</h2>
       <GmailCard />
       {codeMode && (
         <More label="Other accounts">
@@ -872,6 +867,8 @@ export default function Keys() {
           {status && <LinkedInCard status={status.linkedin} reload={reload} />}
         </More>
       )}
+      <p className="hint">Keys are kept in this computer’s own password store. StartIt never shows a saved key again.</p>
+      </div>
     </div>
   );
 }

@@ -1,10 +1,11 @@
+import { X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { launchpadApi, type Lead, type LeadDraft, type LeadEvent, type LeadStage } from "../../ipc/launchpad";
 import { keysApi } from "../../ipc/keys";
 import { goTo } from "../../nav";
 import { useStore } from "../../store";
-import { Busy, ProviderNotice, Section, useJob } from "./common";
-import { dateMs, dateValue, REPLY_LABELS, STAGES, stageLabel } from "./lib";
+import { Busy, ProviderNotice, useJob } from "./common";
+import { dateMs, dateValue, REPLY_LABELS, STAGES, stageLabel, stageMove, timeAgo } from "./lib";
 
 const KINDS: Record<LeadEvent["kind"], string> = { added: "Added", stage: "Stage changed", note: "Note", draft: "Email draft", sent: "Email sent" };
 
@@ -71,9 +72,15 @@ export default function LeadPanel({ lead, reload, close }: { lead: Lead; reload:
   }
 
   return (
-    <Section title={lead.name || lead.email} aside={<button onClick={close}>Close</button>}>
-      <p>
-        {lead.email} · {lead.source === "manual" ? "added by you" : "signed up on your landing page"}
+    <section className="panel person" aria-label={lead.name || lead.email}>
+      <header className="panel-head">
+        <h2>{lead.name || lead.email}</h2>
+        <button className="icon" title="Close" aria-label="Close" onClick={close}>
+          <X size={17} strokeWidth={1.6} />
+        </button>
+      </header>
+      <p className="hint">
+        {lead.email} · {lead.source === "manual" ? "added by you" : "signed up"} {timeAgo(lead.captured_at)}
       </p>
       {lead.message && <p className="hint">They wrote: {lead.message}</p>}
       <div className="lead-form">
@@ -88,12 +95,12 @@ export default function LeadPanel({ lead, reload, close }: { lead: Lead; reload:
           </select>
         </label>
         <label>
-          <span>Tags (separate with commas)</span>
-          <input value={tags} onChange={(e) => setTags(e.target.value)} />
+          <span>Tags</span>
+          <input value={tags} placeholder="Separate with commas" onChange={(e) => setTags(e.target.value)} onBlur={() => tags !== lead.tags && void change(() => launchpadApi.setLeadTags(lead.id, tags))} />
         </label>
-        <button onClick={() => void change(() => launchpadApi.setLeadTags(lead.id, tags))}>Save tags</button>
+        
         <label>
-          <span>Remind me to follow up on</span>
+          <span>Remind me on</span>
           <input type="date" value={dateValue(lead.follow_up)} onChange={(e) => void change(() => launchpadApi.setLeadFollowUp(lead.id, dateMs(e.target.value)))} />
         </label>
         <label>
@@ -113,17 +120,16 @@ export default function LeadPanel({ lead, reload, close }: { lead: Lead; reload:
         </button>
       </div>
       <h3>Write to them</h3>
-      <p className="hint">Check every word and link. Nothing sends until you confirm.</p>
       <ProviderNotice />
       <label>
-        <span>If they replied, paste their reply here (optional)</span>
-        <textarea rows={3} value={reply} onChange={(e) => setReply(e.target.value)} />
+        <span>If they replied, paste it here</span>
+        <textarea rows={2} value={reply} onChange={(e) => setReply(e.target.value)} />
       </label>
       <div className="actions">
         <button className={draft ? "" : "primary"} disabled={busy} onClick={() => void write()}>
           Draft an email
         </button>
-        {!draft && <button onClick={() => setDraft({ reply_type: "none", subject: "", body: "" })}>Write it myself</button>}
+        {!draft && <button className="plain" onClick={() => setDraft({ reply_type: "none", subject: "", body: "" })}>Write it myself</button>}
         <Busy busy={busy} cancel={cancel} label="Writing…" />
       </div>
       {draft && (
@@ -153,17 +159,20 @@ export default function LeadPanel({ lead, reload, close }: { lead: Lead; reload:
       )}
       <h3>History</h3>
       {events.length === 0 ? (
-        <p className="hint">Signed up {new Date(lead.captured_at).toLocaleString()}. Notes and changes will show here.</p>
+        <p className="hint">Nothing yet.</p>
       ) : (
-        <ul className="lp-list">
+        <ul className="lead-events">
           {events.map((e) => (
             <li key={e.id} className="lead-event">
-              {new Date(e.at).toLocaleString()} · {KINDS[e.kind]}: {e.text}
+              <small title={new Date(e.at).toLocaleString()}>
+                {KINDS[e.kind]} · {timeAgo(e.at)}
+              </small>
+              {e.kind === "stage" ? stageMove(e.text) : e.text}
             </li>
           ))}
         </ul>
       )}
-      <button onClick={() => void remove()}>Delete this person</button>
-    </Section>
+      <button className="plain danger" onClick={() => void remove()}>Delete this person</button>
+    </section>
   );
 }

@@ -1,58 +1,33 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { isHowToOpen, loadHowTo, saveHowTo } from "../lib/howto";
-import "./components.css";
+import { CircleHelp } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
-/**
- * The "what this page is and how to use it" box at the top of every page.
- * Closed until opened; whatever the owner picks is remembered per page.
- */
-export default function HowTo({
-  id,
-  what,
-  steps,
-  children,
-}: {
-  id: string;
-  what: ReactNode;
-  steps: ReactNode[];
-  children?: ReactNode;
-}) {
-  const [state, setState] = useState(() => loadHowTo(id));
-  const [open, setOpen] = useState(() => isHowToOpen(state));
+/** Help for one page or tool, behind a button. Always starts closed: the page itself should be enough. */
+export default function HowTo({ id, what, steps, children }: { id: string; what: ReactNode; steps: ReactNode[]; children?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLElement>(null);
 
-  // Count this visit once. The box stays as it was drawn; the next visit uses the new count.
   useEffect(() => {
-    const now = loadHowTo(id);
-    saveHowTo(id, { ...now, visits: now.visits + 1 });
-    setState({ ...now, visits: now.visits + 1 });
-  }, [id]);
-
-  function toggle() {
-    const next = !open;
-    setOpen(next);
-    const updated = { ...state, pref: next ? ("open" as const) : ("closed" as const) };
-    setState(updated);
-    saveHowTo(id, updated);
-  }
+    if (!open) return;
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => (document.removeEventListener("pointerdown", away), document.removeEventListener("keydown", key));
+  }, [open]);
 
   return (
-    <section className="howto" data-howto={id} aria-label="How this page works">
-      <button type="button" className="howto-head" aria-expanded={open} onClick={toggle}>
-        <span className="howto-caret" aria-hidden="true">
-          {open ? "▾" : "▸"}
-        </span>
-        {open ? "Hide help" : "Need help with this page?"}
+    <section ref={box} className="howto" data-howto={id} aria-label="How this works">
+      <button type="button" className="howto-head" aria-expanded={open} title="Help" onClick={() => setOpen(!open)}>
+        <CircleHelp size={16} strokeWidth={1.6} aria-hidden="true" />
+        <span>Help</span>
       </button>
       {open && (
         <div className="howto-body">
-          <p>
-            <strong>What this is.</strong> {what}
-          </p>
+          <h3>What this is</h3>
+          <p>{what}</p>
           {steps.length > 0 && (
             <>
-              <p>
-                <strong>How to use it</strong>
-              </p>
+              <h3>How to use it</h3>
               <ol>
                 {steps.map((s, i) => (
                   <li key={i}>{s}</li>

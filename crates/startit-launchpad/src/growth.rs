@@ -126,7 +126,7 @@ pub fn facts(db: &Db, venture_id: &str) -> Result<String> {
     let v = venture::get(db, venture_id)?;
     let brief = venture::latest(db, venture_id)?
         .filter(|b| b.brief.has_substance())
-        .ok_or_else(|| Error::Invalid("describe your idea first (Describe your idea)".into()))?;
+        .ok_or_else(|| Error::Invalid("describe your idea first, on the Idea page".into()))?;
     let mut out = format!("Venture: {}\nFounder brief: {}\n", v.name, serde_json::to_string(&brief.brief).unwrap_or_default());
     if let Some(r) = war_room::reports(db, venture_id)?.first() {
         out.push_str(&format!(
@@ -160,7 +160,7 @@ pub async fn generate(db: &Db, venture_id: &str, kind: &str, note: &str, cancel:
          Reply with only this JSON object: {{\"title\":\"short title\",\"body\":\"the full text, with line breaks as \\n\"}}."
     );
     let ask = format!("{}\n{}", fence("facts", &facts), fence("owner_note", &clean(note, 1000)));
-    let (w, _) = json_call(db, cancel, &system, &ask, 4096, |v| {
+    let (w, _) = json_call(db, cancel, "Write a post or document", &system, &ask, 4096, |v| {
         let w: Written = from_value(v)?;
         if clean(&w.body, 20000).len() < 20 {
             return Err(Error::Model("the text is too short".into()));
@@ -225,7 +225,7 @@ pub async fn discover(db: &Db, venture_id: &str, kind: &str, cancel: &Cancellati
         if comments { "the comment" } else { "" }
     );
     let ask = format!("{}\n{}", fence("facts", &facts), fence("known_links", &known.join("\n")));
-    let (found, _) = json_call_with(db, cancel, &system, &ask, 4096, true, |v| {
+    let (found, _) = json_call_with(db, cancel, "Search the web for events and conversations", &system, &ask, 4096, true, |v| {
         let list = if v.is_array() { v } else { v.get("items").cloned().unwrap_or_default() };
         from_value::<Vec<Found>>(list)
     })
@@ -270,10 +270,10 @@ pub fn agenda(db: &Db, venture_id: &str) -> Result<Vec<String>> {
         out.push(format!("Your idea changed after {} thing(s) were made; look them over and redo what is out of date.", stale.len()));
     }
     if war_room::reports(db, venture_id)?.is_empty() {
-        out.push("Test your idea: ask the three reviewers to challenge it.".into());
+        out.push("Review your idea: three AI reviewers tell you what is weak and what to do next.".into());
     }
     if live_url(db, venture_id)?.is_none() {
-        out.push("Put your page online so people can leave their email.".into());
+        out.push("Publish your website so people can leave their email.".into());
     }
     let all = leads::list(db, venture_id)?;
     let now = now_ms();
@@ -296,7 +296,7 @@ pub fn agenda(db: &Db, venture_id: &str) -> Result<Vec<String>> {
     }
     out.extend(waiting(db, venture_id)?.into_iter().map(|w| w.text));
     if out.is_empty() {
-        out.push(format!("Nothing is waiting on you for \"{}\". Share your page with a few more people who have the problem.", v.name));
+        out.push(format!("Nothing is waiting on you for \"{}\". Share your website with a few more people who have the problem.", v.name));
     }
     Ok(out)
 }
@@ -327,8 +327,8 @@ pub fn waiting(db: &Db, venture_id: &str) -> Result<Vec<Waiting>> {
     let count = |sql: &str| -> Result<usize> { Ok(db.conn().query_row(sql, [venture_id], |r| r.get::<_, i64>(0))? as usize) };
     add(
         count("SELECT count(*) FROM testimonials WHERE venture_id=?1 AND status='pending'")?,
-        "testimonial waits for your decision",
-        "testimonials wait for your decision",
+        "customer quote waits for your decision",
+        "customer quotes wait for your decision",
         "testimonials",
     );
     add(
@@ -478,7 +478,7 @@ mod tests {
         assert_eq!(agenda(&db, &blank.id).unwrap().len(), 1);
         let v = with_brief(&db);
         let a = agenda(&db, &v).unwrap();
-        assert!(a.iter().any(|l| l.contains("Test your idea")) && a.iter().any(|l| l.contains("online")));
+        assert!(a.iter().any(|l| l.contains("Review your idea")) && a.iter().any(|l| l.contains("Publish your website")));
         let id = crm::add(&db, &v, "a@b.co", "A", "").unwrap();
         crm::set_stage(&db, id, "contacted").unwrap();
         db.conn().execute("UPDATE lead_events SET at=at-?1 WHERE lead_id=?2", params![2 * WEEK_MS, id]).unwrap();

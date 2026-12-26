@@ -305,7 +305,7 @@ pub async fn generate(db: &Db, venture_id: &str, profile_id: Option<i64>, cancel
     }
     let text = brief_text(&current.brief);
     let user = format!("Founder brief (version {}):\n{}", current.version, fence("brief", &text));
-    let (content, _model) = llm::json_call(db, cancel, &gen_system(), &user, 4096, parse_checked(text)).await?;
+    let (content, _model) = llm::json_call(db, cancel, "Write your website", &gen_system(), &user, 4096, parse_checked(text)).await?;
     let now = now_ms();
     let existing = get(db, venture_id)?;
     let id = match existing {
@@ -360,7 +360,7 @@ pub async fn edit_with_instruction(db: &Db, page_id: i64, instruction: &str, can
         fence("instruction", &instruction)
     );
     let allowed = format!("{brief}\n{instruction}");
-    let (content, _) = llm::json_call(db, cancel, &edit_system(), &user, 4096, parse_checked(allowed)).await?;
+    let (content, _) = llm::json_call(db, cancel, "Change your website", &edit_system(), &user, 4096, parse_checked(allowed)).await?;
     store(db, page_id, &content, &instruction)
 }
 

@@ -78,7 +78,7 @@ try {
   await page(`localStorage.setItem("startit.launchpad.venture", ${JSON.stringify(venture.id)})`);
   await send("Page.reload");
   await sleep(2000);
-  await until(sees("Your path"), "app");
+  await until(`!!document.querySelector(".path-rail button.active")`, "app");
 
   await click(".rail button", "Keys");
   await until(`!!document.querySelector('[aria-label="Gmail app password"]')`, "Gmail card");
@@ -86,12 +86,12 @@ try {
   await fill('[aria-label="Your Gmail address"]', "me@gmail.com");
   await fill('[aria-label="Gmail app password"]', "abcd efgh ijkl mnop");
   await click('[aria-label="Gmail"] button', "Save");
-  await until(sees("Connected ✓ — me@gmail.com"), "saved account");
+  await until(sees("Connected ✓ me@gmail.com"), "saved account");
   check(true, "Keys: Gmail is checked and saved");
 
   const lead = await ipc("crm_add", { ventureId: venture.id, email: "ann@example.com", name: "Ann", note: "" });
-  await click(".rail button", "Talk to people");
-  await click("tbody button", "Open");
+  await click(".rail button", "People");
+  await click(".people-list button", "Ann");
   await click(".page button", "Write it myself");
   await until(`!!document.querySelector(".lead-draft textarea")`, "editor");
   await fill(".lead-draft input", "A quick question");
